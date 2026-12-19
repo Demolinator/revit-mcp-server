@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Editing tools — delete, modify, and select elements"""
 
-from .utils import Context, format_response
+from .utils import Context, DESTRUCTIVE, format_response
 
 
 def register_editing_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register editing tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=DESTRUCTIVE)
     async def delete_elements(
         element_ids: list[int],
         ctx: Context = None,

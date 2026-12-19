@@ -5,6 +5,7 @@ Handles IFC export and external file linking/importing
 """
 
 from utils import get_element_name, get_element_id_value, suppress_warnings
+from revit_mcp.paths import check_path
 from pyrevit import routes, revit, DB
 import clr
 import json
@@ -38,11 +39,9 @@ def register_interop_routes(api):
                     status=400,
                 )
 
-            if not file_path.lower().endswith(".ifc"):
-                return routes.make_response(
-                    data={"error": "file_path must end in .ifc"},
-                    status=400,
-                )
+            file_path, path_error = check_path(file_path, extensions=(".ifc",))
+            if path_error:
+                return routes.make_response(data={"error": path_error}, status=400)
 
             ifc_version = data.get("ifc_version", "IFC2x3")
             export_base_quantities = data.get("export_base_quantities", True)
@@ -142,6 +141,10 @@ def register_interop_routes(api):
                     data={"error": "file_path is required"},
                     status=400,
                 )
+
+            file_path, path_error = check_path(file_path)
+            if path_error:
+                return routes.make_response(data={"error": path_error}, status=400)
 
             if not os.path.exists(file_path):
                 return routes.make_response(

@@ -51,10 +51,15 @@ def register_code_execution_routes(api):
             t.Start()
             suppress_warnings(t)
 
+            # Capture stdout to return any print statements. Restored in
+            # `finally`, and BaseException is caught too, so a SystemExit in the
+            # user's code can neither leave stdout hijacked nor leave the
+            # transaction open.
+            old_stdout = sys.stdout
+            captured_output = StringIO()
+            exec_error = None
+            error_traceback = None
             try:
-                # Capture stdout to return any print statements
-                old_stdout = sys.stdout
-                captured_output = StringIO()
                 sys.stdout = captured_output
 
                 # Create a namespace with common Revit objects available.
@@ -79,17 +84,18 @@ def register_code_execution_routes(api):
 
                 # Execute the code
                 exec(code_to_execute, namespace)
-
-                # Restore stdout
+            except BaseException as caught:
+                exec_error = caught
+                error_traceback = traceback.format_exc()
+            finally:
                 sys.stdout = old_stdout
 
-                # Get any printed output
-                output = captured_output.getvalue()
-                captured_output.close()
+            output = captured_output.getvalue()
+            captured_output.close()
 
-                # Commit the transaction
+            if exec_error is None:
                 t.Commit()
-
+                # The code itself is not echoed back: the caller already has it.
                 return routes.make_response(
                     data={
                         "status": "success",
@@ -99,24 +105,15 @@ def register_code_execution_routes(api):
                             if output
                             else "Code executed successfully (no output)"
                         ),
-                        "code_executed": code_to_execute,
                     }
                 )
 
-            except Exception as exec_error:
-                # Restore stdout if something went wrong
-                sys.stdout = old_stdout
-
-                # Capture any partial output before the error
-                partial_output = captured_output.getvalue()
-                captured_output.close()
+            else:
+                partial_output = output
 
                 # Rollback transaction if it's still active
                 if t.HasStarted() and not t.HasEnded():
                     t.RollBack()
-
-                # Get the full traceback
-                error_traceback = traceback.format_exc()
 
                 # Build enhanced error message with hints
                 error_type = type(exec_error).__name__
@@ -161,7 +158,6 @@ def register_code_execution_routes(api):
                     "error": enhanced_message,
                     "error_type": error_type,
                     "traceback": error_traceback,
-                    "code_attempted": code_to_execute,
                 }
 
                 if partial_output:

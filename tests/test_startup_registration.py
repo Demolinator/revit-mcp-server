@@ -20,11 +20,14 @@ REGISTER_DEF = re.compile(r"^def (register_\w+_routes)\(", re.MULTILINE)
 
 
 def _install_pyrevit_stub():
+    # startup.py loads the shared token at import; never touch the real token file.
+    os.environ.setdefault("REVIT_MCP_TOKEN", "test-token")
     if "pyrevit" in sys.modules:
         return
     pyrevit = types.ModuleType("pyrevit")
     routes = types.ModuleType("pyrevit.routes")
     routes.API = lambda name: types.SimpleNamespace(name=name)
+    routes.make_response = lambda data, status=200, headers=None: (status, data)
     pyrevit.routes = routes
     sys.modules["pyrevit"] = pyrevit
     sys.modules["pyrevit.routes"] = routes

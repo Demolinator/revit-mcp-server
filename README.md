@@ -107,6 +107,11 @@ Set these environment variables (or the `env` block of your MCP client config) t
 | `REVIT_PORT` | `48884` | pyRevit Routes port |
 | `MCP_HOST` | `127.0.0.1` | Bind address for `--http` / `--sse` / `--combined` |
 | `MCP_PORT` | `8000` | Port for `--http` / `--sse` / `--combined` |
+| `REVIT_MCP_TOKEN` | *(read from file)* | Shared secret for the Revit routes. By default both sides use `%APPDATA%\revit-mcp\token`, which the extension creates on first load. Set this only when Revit runs on another machine (copy the value from that machine's token file). |
+| `REVIT_MCP_ALLOW_CODE` | *(off)* | Set to `1` to enable `execute_revit_code` |
+| `REVIT_MCP_ALLOWED_DIRS` | *(any local folder)* | `;`-separated folders that save / export / link / load-family may use. Set it as a Windows user environment variable so Revit sees it. |
+| `MCP_AUTH_TOKEN` | *(none)* | Bearer token the HTTP transports require. Mandatory when `MCP_HOST` is not loopback or `MCP_ALLOWED_HOSTS` is set. |
+| `MCP_ALLOWED_HOSTS` | *(loopback only)* | Extra `Host` names the HTTP transports accept, e.g. a tunnel's domain |
 
 Keep `MCP_HOST` on `127.0.0.1` unless you understand the risks in [SECURITY.md](SECURITY.md).
 
@@ -199,7 +204,7 @@ uv run mcp dev main.py       # opens the MCP Inspector at http://127.0.0.1:6274
 
 | Tool | Description |
 |------|-------------|
-| `execute_revit_code` | Execute IronPython code in Revit context |
+| `execute_revit_code` | Execute IronPython code in Revit context (off unless `REVIT_MCP_ALLOW_CODE=1`) |
 
 ## Architecture
 

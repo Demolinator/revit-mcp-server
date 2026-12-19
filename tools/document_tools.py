@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 """Document tools — saving and persistence"""
 
-from .utils import Context, format_response
+from .utils import Context, DESTRUCTIVE, format_response
 
 
 def register_document_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register document persistence tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=DESTRUCTIVE)
     async def save_document(
         file_path: str | None = None,
-        overwrite: bool = True,
+        overwrite: bool = False,
         ctx: Context = None,
     ) -> str:
         """Save the active Revit document to disk so work persists.
@@ -24,7 +24,8 @@ def register_document_tools(mcp, revit_get, revit_post, revit_image=None):
         Args:
             file_path: Full .rvt path to save to, e.g. "C:\\Models\\ESB.rvt"
                 (required the first time a template-based model is saved)
-            overwrite: Overwrite an existing file at that path (defaults to True)
+            overwrite: Replace an existing file at that path. Defaults to False;
+                set True only after the user confirms replacing the file.
             ctx: MCP context for logging
         """
         data = {"file_path": file_path, "overwrite": overwrite}

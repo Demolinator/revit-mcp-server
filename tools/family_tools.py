@@ -3,7 +3,7 @@
 
 from typing import Any, Dict
 
-from .utils import Context, format_response
+from .utils import Context, DESTRUCTIVE, format_response
 
 
 def register_family_tools(mcp, revit_get, revit_post):
@@ -71,7 +71,7 @@ def register_family_tools(mcp, revit_get, revit_post):
         """List the categories that have loadable families in this model, with counts."""
         return format_response(await revit_get("/list_family_categories/", ctx))
 
-    @mcp.tool()
+    @mcp.tool(annotations=DESTRUCTIVE)
     async def load_family(file_path: str, ctx: Context = None) -> str:
         """Load a Revit family (.rfa file) from disk into the active document.
 

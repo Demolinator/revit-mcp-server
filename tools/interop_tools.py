@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Interop tools — IFC export and external file linking"""
 
-from .utils import Context, format_response
+from .utils import Context, DESTRUCTIVE, format_response
 
 
 def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register interop tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=DESTRUCTIVE)
     async def export_ifc(
         file_path: str,
         ifc_version: str = "IFC2x3",
@@ -38,7 +38,7 @@ def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
         response = await revit_post("/export_ifc/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=DESTRUCTIVE)
     async def link_file(
         file_path: str,
         mode: str = "link",

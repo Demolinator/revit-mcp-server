@@ -1092,7 +1092,7 @@
     "title": "File Path"
    },
    "overwrite": {
-    "default": true,
+    "default": false,
     "title": "Overwrite",
     "type": "boolean"
    }

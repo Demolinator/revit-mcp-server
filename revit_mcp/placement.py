@@ -5,6 +5,7 @@ Handles family placement and element creation functionality
 """
 
 from utils import get_element_name, find_family_symbol_safely, get_element_id_value, suppress_warnings
+from revit_mcp.paths import check_path
 from pyrevit import routes, revit, DB
 import json
 import os
@@ -406,6 +407,9 @@ def register_placement_routes(api):
                     data={"error": "file_path is required (full path to a .rfa file)"},
                     status=400,
                 )
+            file_path, path_error = check_path(file_path, extensions=(".rfa",))
+            if path_error:
+                return routes.make_response(data={"error": path_error}, status=400)
             if not os.path.exists(file_path):
                 return routes.make_response(
                     data={"error": "Family file not found: {}".format(file_path)},

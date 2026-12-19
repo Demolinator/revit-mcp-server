@@ -8,8 +8,13 @@ share one way of turning route results into text for the model.
 import json
 
 from mcp.server.fastmcp import Context  # re-exported for tool modules
+from mcp.types import ToolAnnotations
 
-__all__ = ["Context", "format_response"]
+__all__ = ["Context", "DESTRUCTIVE", "format_response"]
+
+# Annotation for tools that delete or overwrite data, or touch the file system.
+# MCP clients use it to ask the user before running the tool.
+DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True)
 
 # Keys that describe the envelope rather than the payload.
 _ENVELOPE_KEYS = ("status", "health", "success")
