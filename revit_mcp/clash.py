@@ -14,15 +14,20 @@ Best-practice notes (see ElementIntersectsElementFilter docs):
     (e.g. rebar). This is a Revit limitation, not a bug in this tool.
 """
 
-from pyrevit import routes, revit, DB
+from pyrevit import routes, DB
 from System.Collections.Generic import List
 import json
 import logging
+import time
 import traceback
 
 from utils import get_element_name, get_element_id_value
 
 logger = logging.getLogger(__name__)
+
+# Work caps so a whole-model check can't tie up Revit indefinitely.
+MAX_A_ELEMENTS = 5000
+MAX_SECONDS = 60.0
 
 # Friendly-name aliases so callers don't have to know exact BuiltInCategory ids.
 _FRIENDLY = {
@@ -183,14 +188,36 @@ def register_clash_routes(api):
             clashes = []
             seen = set()
             truncated = False
+            truncation_note = None
+            checked_count = 0
+            started = time.time()
 
             for elem in set_a:
+                if checked_count >= MAX_A_ELEMENTS:
+                    truncated = True
+                    truncation_note = "Stopped after checking {} of {} set A elements; narrow the categories to check the rest.".format(
+                        checked_count, len(set_a)
+                    )
+                    break
+                if time.time() - started > MAX_SECONDS:
+                    truncated = True
+                    truncation_note = "Stopped after {:.0f} s having checked {} of {} set A elements; narrow the categories to check the rest.".format(
+                        MAX_SECONDS, checked_count, len(set_a)
+                    )
+                    break
+                checked_count += 1
                 try:
+                    # Elements without a bounding box have no geometry to clash.
+                    bb = elem.get_BoundingBox(None)
+                    if bb is None:
+                        continue
                     eid = get_element_id_value(elem)
-                    # Native pass: B-category quick filter + slow intersection filter.
+                    # Native pass: quick B-category and bounding-box filters first,
+                    # so the slow intersection filter only expands nearby elements.
                     hits = (
                         DB.FilteredElementCollector(doc)
                         .WherePasses(b_filter)
+                        .WherePasses(DB.BoundingBoxIntersectsFilter(DB.Outline(bb.Min, bb.Max)))
                         .WhereElementIsNotElementType()
                         .WherePasses(DB.ElementIntersectsElementFilter(elem))
                     )
@@ -209,6 +236,7 @@ def register_clash_routes(api):
                         })
                         if len(clashes) >= max_clashes:
                             truncated = True
+                            truncation_note = "Stopped at max_clashes ({}); raise it to see more.".format(max_clashes)
                             break
                 except Exception as elem_err:
                     logger.warning("Clash check failed for one element: {}".format(str(elem_err)))
@@ -216,7 +244,7 @@ def register_clash_routes(api):
                 if truncated:
                     break
 
-            return routes.make_response(data={
+            result = {
                 "status": "success",
                 "clash_count": len(clashes),
                 "truncated": truncated,
@@ -224,11 +252,15 @@ def register_clash_routes(api):
                     "set_a_categories": a_names,
                     "set_b_categories": b_names if b_names else a_names,
                     "set_a_element_count": len(set_a),
+                    "set_a_elements_checked": checked_count,
                 },
                 "clashes": clashes,
                 "message": "Found {} clash(es)".format(len(clashes)),
                 "note": "Auto-joined concrete and geometry-less elements (e.g. rebar) are not reported by Revit's interference logic.",
-            })
+            }
+            if truncation_note:
+                result["truncation_note"] = truncation_note
+            return routes.make_response(data=result)
 
         except Exception as e:
             logger.error("clash_check failed: {}".format(str(e)))

@@ -4,8 +4,8 @@ View Management Module for Revit MCP
 Handles view creation and active view switching
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_transaction
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
@@ -13,6 +13,24 @@ import logging
 logger = logging.getLogger(__name__)
 
 MM_TO_FEET = 1.0 / 304.8
+
+
+def _find_view_by_name(doc, view_name):
+    """Non-template view called view_name. When several views share the name
+    (e.g. a floor plan and a ceiling plan of the same level) the FloorPlan wins."""
+    fallback = None
+    collector = DB.FilteredElementCollector(doc).OfClass(DB.View).WhereElementIsNotElementType()
+    for v in collector:
+        try:
+            if v.IsTemplate or get_element_name(v) != view_name:
+                continue
+        except Exception:
+            continue
+        if v.ViewType == DB.ViewType.FloorPlan:
+            return v
+        if fallback is None:
+            fallback = v
+    return fallback
 
 
 def register_view_management_routes(api):
@@ -155,21 +173,37 @@ def register_view_management_routes(api):
                         float(direction.get("x", 0)),
                         float(direction.get("y", 1)),
                         float(direction.get("z", 0)),
-                    ).Normalize()
+                    )
                     up_vec = DB.XYZ(
                         float(up.get("x", 0)),
                         float(up.get("y", 0)),
                         float(up.get("z", 1)),
-                    ).Normalize()
+                    )
+                    if dir_vec.GetLength() < 1e-9 or up_vec.GetLength() < 1e-9:
+                        t.RollBack()
+                        return routes.make_response(
+                            data={"error": "section_box direction and up must be non-zero vectors"},
+                            status=400,
+                        )
+                    dir_vec = dir_vec.Normalize()
+                    up_vec = up_vec.Normalize()
 
-                    # Right vector = direction cross up
-                    right_vec = dir_vec.CrossProduct(up_vec).Normalize()
+                    # Right-handed basis: X = up x dir, Y = dir x X (up made
+                    # perpendicular to dir), Z = view direction.
+                    right_vec = up_vec.CrossProduct(dir_vec)
+                    if right_vec.GetLength() < 1e-6:
+                        t.RollBack()
+                        return routes.make_response(
+                            data={"error": "section_box direction must not be parallel to up (vertical sections need a horizontal direction)"},
+                            status=400,
+                        )
+                    right_vec = right_vec.Normalize()
 
                     # Create transform
                     transform = DB.Transform.Identity
                     transform.Origin = origin_pt
                     transform.BasisX = right_vec
-                    transform.BasisY = up_vec
+                    transform.BasisY = dir_vec.CrossProduct(right_vec)
                     transform.BasisZ = dir_vec
 
                     # Create bounding box for section
@@ -257,9 +291,17 @@ def register_view_management_routes(api):
                             status=500,
                         )
 
-                    # Create elevation marker at origin, then get the view
+                    # Create elevation marker at origin, then get the view.
+                    # The marker scale is the elevation view's scale: use the
+                    # host plan's scale (1 would create a 1:1 view).
+                    marker_scale = 100
+                    try:
+                        if plan_view.Scale > 0:
+                            marker_scale = plan_view.Scale
+                    except Exception:
+                        pass
                     marker = DB.ElevationMarker.CreateElevationMarker(
-                        doc, vft.Id, DB.XYZ.Zero, 1
+                        doc, vft.Id, DB.XYZ.Zero, marker_scale
                     )
                     new_view = marker.CreateElevation(doc, plan_view.Id, 0)
 
@@ -273,7 +315,9 @@ def register_view_management_routes(api):
                 if new_view:
                     new_view.Name = name
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 actual_type = ""
                 try:
@@ -321,26 +365,22 @@ def register_view_management_routes(api):
                 )
 
             # Find the view
-            views = (
-                DB.FilteredElementCollector(doc)
-                .OfClass(DB.View)
-                .WhereElementIsNotElementType()
-                .ToElements()
-            )
-
-            target_view = None
-            available_views = []
-            for v in views:
-                try:
-                    vname = get_element_name(v)
-                    if not v.IsTemplate:
-                        available_views.append(vname)
-                    if vname == view_name and not v.IsTemplate:
-                        target_view = v
-                except Exception:
-                    continue
+            target_view = _find_view_by_name(doc, view_name)
 
             if not target_view:
+                available_views = []
+                views = (
+                    DB.FilteredElementCollector(doc)
+                    .OfClass(DB.View)
+                    .WhereElementIsNotElementType()
+                    .ToElements()
+                )
+                for v in views:
+                    try:
+                        if not v.IsTemplate:
+                            available_views.append(get_element_name(v))
+                    except Exception:
+                        continue
                 return routes.make_response(
                     data={
                         "error": "View '{}' not found".format(view_name),

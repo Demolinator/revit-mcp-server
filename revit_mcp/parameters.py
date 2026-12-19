@@ -4,8 +4,11 @@ Parameters Module for Revit MCP
 Handles reading element properties and setting parameter values
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import (
+    get_element_name, make_element_id, suppress_warnings,
+    commit_transaction, set_parameter_value,
+)
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
@@ -277,19 +280,19 @@ def register_parameter_routes(api):
             suppress_warnings(t)
 
             try:
-                # Set value based on storage type
-                if param.StorageType == DB.StorageType.String:
-                    param.Set(str(value))
-                elif param.StorageType == DB.StorageType.Integer:
-                    param.Set(int(value))
-                elif param.StorageType == DB.StorageType.Double:
-                    param.Set(float(value))
-                elif param.StorageType == DB.StorageType.ElementId:
-                    param.Set(make_element_id(value))
+                # Set value based on storage type (numbers for Double params
+                # are in tool units: mm, m2, m3, degrees)
+                set_error = set_parameter_value(param, value)
+                if set_error:
+                    t.RollBack()
+                    return routes.make_response(
+                        data={"error": "Could not set '{}': {}".format(parameter_name, set_error)},
+                        status=400,
+                    )
 
-                t.Commit()
-
-                new_value = _get_param_value_display(param, doc)
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 return routes.make_response(
                     data={

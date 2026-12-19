@@ -13,6 +13,9 @@ from utils import normalize_string, get_element_name
 
 logger = logging.getLogger(__name__)
 
+FEET_TO_MM = 304.8
+SQFT_TO_M2 = 0.3048 * 0.3048
+
 
 def register_model_info_routes(api):
     """Register all model information routes with the API"""
@@ -89,16 +92,17 @@ def register_model_info_routes(api):
                     element_counts[name] = 0
 
             # ============ WARNINGS ============
-            try:
-                warnings = doc.GetWarnings()
-                warnings_count = len(warnings)
-                # Count critical warnings (simplified check)
-                critical_warnings = sum(
-                    1 for w in warnings if w.GetSeverity() == DB.WarningType.Error
-                )
-            except:
-                warnings_count = 0
-                critical_warnings = 0
+            warnings = doc.GetWarnings()
+            warnings_count = len(warnings)
+            # Error-severity failures ("critical"); count per message so one odd
+            # message can't zero the total.
+            critical_warnings = 0
+            for w in warnings:
+                try:
+                    if w.GetSeverity() == DB.FailureSeverity.Error:
+                        critical_warnings += 1
+                except Exception:
+                    continue
 
             # ============ LEVELS ============
             try:
@@ -117,14 +121,14 @@ def register_model_info_routes(api):
                         levels_info.append(
                             {
                                 "name": normalize_string(level_name),
-                                "elevation": round(elevation, 2),
+                                "elevation_mm": round(elevation * FEET_TO_MM, 1),
                             }
                         )
                     except:
                         levels_info.append(
                             {
                                 "name": normalize_string(level_name),
-                                "elevation": "Unknown",
+                                "elevation_mm": "Unknown",
                             }
                         )
 
@@ -132,8 +136,8 @@ def register_model_info_routes(api):
                 try:
                     levels_info.sort(
                         key=lambda x: (
-                            x["elevation"]
-                            if isinstance(x["elevation"], (int, float))
+                            x["elevation_mm"]
+                            if isinstance(x["elevation_mm"], (int, float))
                             else 0
                         )
                     )
@@ -202,9 +206,9 @@ def register_model_info_routes(api):
 
                         if is_placed:
                             try:
-                                room_info["area"] = round(area, 2)
+                                room_info["area_m2"] = round(area * SQFT_TO_M2, 2)
                             except:
-                                room_info["area"] = "Unknown"
+                                room_info["area_m2"] = "Unknown"
 
                         rooms_info.append(room_info)
 

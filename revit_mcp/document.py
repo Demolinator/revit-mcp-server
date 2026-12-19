@@ -7,7 +7,7 @@ Note: Save / SaveAs must NOT run inside a Transaction — these handlers
 deliberately do not open one.
 """
 
-from pyrevit import routes, revit, DB
+from pyrevit import routes, DB
 from revit_mcp.paths import check_path
 import json
 import os
@@ -47,11 +47,6 @@ def register_document_routes(api):
 
             # A document started from a template (or never saved) has no real
             # path on disk yet, so it must be SaveAs'd to an explicit location.
-            is_new = True
-            try:
-                is_new = doc.IsModelInPlace if hasattr(doc, "IsModelInPlace") else False
-            except Exception:
-                pass
             path_on_disk = ""
             try:
                 path_on_disk = doc.PathName or ""

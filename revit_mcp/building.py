@@ -5,14 +5,36 @@ Handles creation of line-based elements (walls, beams), surface-based
 elements (floors, roofs, ceilings), and levels.
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_transaction
+from pyrevit import routes, DB
 from System.Collections.Generic import List
 import json
 import traceback
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def _boundary_curve_loops(boundary):
+    """Segment-format boundary (mm) -> List[CurveLoop] in feet."""
+    curve_loop = DB.CurveLoop()
+    for seg in boundary:
+        p0 = seg.get("p0", {})
+        p1 = seg.get("p1", {})
+        s = DB.XYZ(
+            float(p0.get("x", 0)) / 304.8,
+            float(p0.get("y", 0)) / 304.8,
+            float(p0.get("z", 0)) / 304.8,
+        )
+        e = DB.XYZ(
+            float(p1.get("x", 0)) / 304.8,
+            float(p1.get("y", 0)) / 304.8,
+            float(p1.get("z", 0)) / 304.8,
+        )
+        curve_loop.Append(DB.Line.CreateBound(s, e))
+    curve_loops = List[DB.CurveLoop]()
+    curve_loops.Add(curve_loop)
+    return curve_loops
 
 
 def register_building_routes(api):
@@ -245,7 +267,10 @@ def register_building_routes(api):
                         errors.append("Element {}: {}".format(idx, str(elem_err)))
                         continue
 
-                t.Commit()
+                # A rollback at commit means nothing in the batch was created
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
             except Exception as tx_err:
                 if t.HasStarted() and not t.HasEnded():
@@ -333,6 +358,15 @@ def register_building_routes(api):
                 except Exception:
                     continue
 
+            # Collect ceiling types
+            ceiling_type_map = {}
+            if hasattr(DB, "CeilingType"):
+                for ct in DB.FilteredElementCollector(doc).OfClass(DB.CeilingType).ToElements():
+                    try:
+                        ceiling_type_map[get_element_name(ct)] = ct
+                    except Exception:
+                        continue
+
             created = []
             errors = []
 
@@ -418,7 +452,54 @@ def register_building_routes(api):
                             sorted_levels = sorted(level_map.values(), key=lambda x: x.Elevation)
                             level = sorted_levels[0]
 
-                        if element_type == "floor" or element_type == "ceiling":
+                        if element_type == "ceiling":
+                            if not hasattr(DB.Ceiling, "Create"):
+                                errors.append(
+                                    "Element {}: Creating ceilings requires Revit 2022 or later (Ceiling.Create)".format(idx)
+                                )
+                                continue
+                            type_name = elem.get("type_name")
+                            ceiling_type = None
+                            if type_name:
+                                ceiling_type = ceiling_type_map.get(type_name)
+                                if not ceiling_type:
+                                    available = ", ".join(sorted(ceiling_type_map.keys())[:10])
+                                    errors.append(
+                                        "Element {}: Ceiling type '{}' not found. Available: {}".format(
+                                            idx, type_name, available
+                                        )
+                                    )
+                                    continue
+                            else:
+                                if ceiling_type_map:
+                                    ceiling_type = list(ceiling_type_map.values())[0]
+                                else:
+                                    errors.append(
+                                        "Element {}: No ceiling types available — load ceiling types".format(idx)
+                                    )
+                                    continue
+
+                            ceiling = DB.Ceiling.Create(
+                                doc, _boundary_curve_loops(boundary), ceiling_type.Id, level.Id
+                            )
+
+                            offset_mm = float(elem.get("offset", 0))
+                            if offset_mm != 0:
+                                offset_param = ceiling.get_Parameter(
+                                    DB.BuiltInParameter.CEILING_HEIGHTABOVELEVEL_PARAM
+                                )
+                                if offset_param and not offset_param.IsReadOnly:
+                                    offset_param.Set(offset_mm / 304.8)
+
+                            created.append({
+                                "id": get_element_id_value(ceiling),
+                                "name": elem.get("name", ""),
+                                "type": get_element_name(ceiling_type),
+                                "level": get_element_name(level),
+                                "element_type": "ceiling",
+                            })
+
+                        elif element_type == "floor":
                             type_name = elem.get("type_name")
                             floor_type = None
                             if type_name:
@@ -453,27 +534,9 @@ def register_building_routes(api):
                                     )
                                     continue
 
-                            # Build curve loop
-                            curve_loop = DB.CurveLoop()
-                            for seg in boundary:
-                                p0 = seg.get("p0", {})
-                                p1 = seg.get("p1", {})
-                                s = DB.XYZ(
-                                    float(p0.get("x", 0)) / 304.8,
-                                    float(p0.get("y", 0)) / 304.8,
-                                    float(p0.get("z", 0)) / 304.8,
-                                )
-                                e = DB.XYZ(
-                                    float(p1.get("x", 0)) / 304.8,
-                                    float(p1.get("y", 0)) / 304.8,
-                                    float(p1.get("z", 0)) / 304.8,
-                                )
-                                curve_loop.Append(DB.Line.CreateBound(s, e))
-
-                            curve_loops = List[DB.CurveLoop]()
-                            curve_loops.Add(curve_loop)
-
-                            floor = DB.Floor.Create(doc, curve_loops, floor_type.Id, level.Id)
+                            floor = DB.Floor.Create(
+                                doc, _boundary_curve_loops(boundary), floor_type.Id, level.Id
+                            )
 
                             # Apply offset if specified
                             offset_mm = float(elem.get("offset", 0))
@@ -489,7 +552,7 @@ def register_building_routes(api):
                                 "name": elem.get("name", ""),
                                 "type": get_element_name(floor_type),
                                 "level": get_element_name(level),
-                                "element_type": element_type,
+                                "element_type": "floor",
                             })
 
                         elif element_type == "roof":
@@ -549,7 +612,10 @@ def register_building_routes(api):
                         errors.append("Element {}: {}".format(idx, str(elem_err)))
                         continue
 
-                t.Commit()
+                # A rollback at commit means nothing in the batch was created
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
             except Exception as tx_err:
                 if t.HasStarted() and not t.HasEnded():
@@ -631,7 +697,10 @@ def register_building_routes(api):
                         errors.append("Level {}: {}".format(idx, str(lv_err)))
                         continue
 
-                t.Commit()
+                # A rollback at commit means nothing in the batch was created
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
             except Exception as tx_err:
                 if t.HasStarted() and not t.HasEnded():

@@ -4,8 +4,8 @@ Transforms Module for Revit MCP
 Handles move, copy, rotate, and mirror operations on elements
 """
 
-from utils import get_element_id_value, make_element_id, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import get_element_id_value, make_element_id, suppress_warnings, commit_transaction
+from pyrevit import routes, DB
 from System.Collections.Generic import List
 import json
 import math
@@ -74,6 +74,8 @@ def register_transform_routes(api):
 
             try:
                 new_element_ids = []
+                # Collection overloads process hosted elements (door in wall) once
+                id_collection = List[DB.ElementId](elem_id_list)
 
                 if operation == "move":
                     vector = data.get("vector")
@@ -88,8 +90,7 @@ def register_transform_routes(api):
                         float(vector.get("y", 0)) * MM_TO_FEET,
                         float(vector.get("z", 0)) * MM_TO_FEET,
                     )
-                    for eid in elem_id_list:
-                        DB.ElementTransformUtils.MoveElement(doc, eid, translation)
+                    DB.ElementTransformUtils.MoveElements(doc, id_collection, translation)
 
                 elif operation == "copy":
                     vector = data.get("vector")
@@ -104,13 +105,11 @@ def register_transform_routes(api):
                         float(vector.get("y", 0)) * MM_TO_FEET,
                         float(vector.get("z", 0)) * MM_TO_FEET,
                     )
-                    for eid in elem_id_list:
-                        copied = DB.ElementTransformUtils.CopyElement(
-                            doc, eid, translation
-                        )
-                        if copied:
-                            for cid in copied:
-                                new_element_ids.append(get_element_id_value(cid))
+                    copied = DB.ElementTransformUtils.CopyElements(
+                        doc, id_collection, translation
+                    )
+                    for cid in (copied or []):
+                        new_element_ids.append(get_element_id_value(cid))
 
                 elif operation == "rotate":
                     axis_point = data.get("axis_point")
@@ -139,10 +138,9 @@ def register_transform_routes(api):
                     )
                     angle_rad = float(angle) * math.pi / 180.0
 
-                    for eid in elem_id_list:
-                        DB.ElementTransformUtils.RotateElement(
-                            doc, eid, axis_line, angle_rad
-                        )
+                    DB.ElementTransformUtils.RotateElements(
+                        doc, id_collection, axis_line, angle_rad
+                    )
 
                 elif operation == "mirror":
                     mirror_plane = data.get("mirror_plane")
@@ -153,26 +151,37 @@ def register_transform_routes(api):
                             status=400,
                         )
 
-                    origin = mirror_plane.get("origin", {})
-                    normal = mirror_plane.get("normal", {})
+                    origin = mirror_plane.get("origin") or {}
+                    # No normal at all -> mirror across the XZ plane (normal +Y).
+                    # A supplied normal: missing components are 0.
+                    normal = mirror_plane.get("normal") or {"y": 1}
 
                     plane_origin = DB.XYZ(
                         float(origin.get("x", 0)) * MM_TO_FEET,
                         float(origin.get("y", 0)) * MM_TO_FEET,
                         float(origin.get("z", 0)) * MM_TO_FEET,
                     )
-                    plane_normal = DB.XYZ(
+                    raw_normal = DB.XYZ(
                         float(normal.get("x", 0)),
-                        float(normal.get("y", 1)),
+                        float(normal.get("y", 0)),
                         float(normal.get("z", 0)),
-                    ).Normalize()
+                    )
+                    if raw_normal.GetLength() < 1e-9:
+                        t.RollBack()
+                        return routes.make_response(
+                            data={"error": "mirror_plane.normal must not be a zero vector"},
+                            status=400,
+                        )
+                    plane_normal = raw_normal.Normalize()
 
                     plane = DB.Plane.CreateByNormalAndOrigin(plane_normal, plane_origin)
 
-                    for eid in elem_id_list:
-                        DB.ElementTransformUtils.MirrorElement(doc, eid, plane)
+                    # mirrorCopies=False mirrors the elements in place
+                    DB.ElementTransformUtils.MirrorElements(doc, id_collection, plane, False)
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 result = {
                     "status": "success",

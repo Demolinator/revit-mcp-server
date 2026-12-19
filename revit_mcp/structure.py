@@ -4,8 +4,8 @@ Structure Module for Revit MCP
 Handles grid creation and structural framing placement
 """
 
-from utils import get_element_name, find_family_symbol_safely, get_element_id_value, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_transaction
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
@@ -87,7 +87,9 @@ def register_structure_routes(api):
                         "name": grid_name,
                     })
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 message = "Created {} grid line{}".format(
                     len(created),
@@ -152,12 +154,15 @@ def register_structure_routes(api):
                 )
 
             # Get available levels
-            levels = (
+            levels = sorted(
                 DB.FilteredElementCollector(doc)
                 .OfCategory(DB.BuiltInCategory.OST_Levels)
                 .WhereElementIsNotElementType()
-                .ToElements()
+                .ToElements(),
+                key=lambda lv: lv.Elevation,
             )
+            level_names = [get_element_name(lv) for lv in levels]
+            type_names = [get_element_name(sym) for sym in framing_symbols]
 
             t = DB.Transaction(doc, "Create Structural Framing via MCP")
             t.Start()
@@ -165,8 +170,9 @@ def register_structure_routes(api):
 
             try:
                 created = []
+                errors = []
 
-                for elem_def in elements:
+                for idx, elem_def in enumerate(elements):
                     sp = elem_def.get("start_point", {})
                     ep = elem_def.get("end_point", {})
                     type_name = elem_def.get("type_name")
@@ -202,11 +208,17 @@ def register_structure_routes(api):
                                     break
                             except Exception:
                                 continue
-
-                    if not target_symbol:
+                        if not target_symbol:
+                            errors.append(
+                                "Element {}: Framing type '{}' not found. Available types: {}".format(
+                                    idx, type_name, ", ".join(sorted(type_names)[:10])
+                                )
+                            )
+                            continue
+                    else:
                         target_symbol = framing_symbols[0]
 
-                    # Find level
+                    # Find level (default: lowest by elevation)
                     target_level = None
                     if level_name:
                         for level in levels:
@@ -216,8 +228,14 @@ def register_structure_routes(api):
                                     break
                             except Exception:
                                 continue
-
-                    if not target_level and levels:
+                        if not target_level:
+                            errors.append(
+                                "Element {}: Level '{}' not found. Available levels: {}".format(
+                                    idx, level_name, ", ".join(level_names)
+                                )
+                            )
+                            continue
+                    elif levels:
                         target_level = levels[0]
 
                     # Activate symbol
@@ -262,7 +280,9 @@ def register_structure_routes(api):
                         "level": beam_level,
                     })
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 level_msg = ""
                 if created and created[0].get("level"):
@@ -274,14 +294,16 @@ def register_structure_routes(api):
                     level_msg,
                 )
 
-                return routes.make_response(
-                    data={
-                        "status": "success",
-                        "created": created,
-                        "count": len(created),
-                        "message": message,
-                    }
-                )
+                response_data = {
+                    "status": "success",
+                    "created": created,
+                    "count": len(created),
+                    "message": message,
+                }
+                if errors:
+                    response_data["errors"] = errors
+
+                return routes.make_response(data=response_data)
 
             except Exception as tx_error:
                 if t.HasStarted() and not t.HasEnded():

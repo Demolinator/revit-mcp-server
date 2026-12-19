@@ -4,8 +4,14 @@ Annotation Module for Revit MCP
 Handles dimensions and wall tagging
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import (
+    get_element_name,
+    get_element_id_value,
+    make_element_id,
+    suppress_warnings,
+    commit_transaction,
+)
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
@@ -13,6 +19,53 @@ import logging
 logger = logging.getLogger(__name__)
 
 MM_TO_FEET = 1.0 / 304.8
+
+
+def _dimension_reference(elem):
+    """A reference a dimension can attach to, or None.
+
+    Walls: exterior side face. Family instances: center left/right reference
+    plane, else center front/back. Grids, levels, reference planes and
+    model/detail lines: the element itself.
+    """
+    if isinstance(elem, DB.Wall):
+        refs = DB.HostObjectUtils.GetSideFaces(elem, DB.ShellLayerType.Exterior)
+        if refs and refs.Count > 0:
+            return refs[0]
+        return None
+    if isinstance(elem, DB.FamilyInstance):
+        for ref_type in (
+            DB.FamilyInstanceReferenceType.CenterLeftRight,
+            DB.FamilyInstanceReferenceType.CenterFrontBack,
+        ):
+            refs = elem.GetReferences(ref_type)
+            if refs and refs.Count > 0:
+                return refs[0]
+        return None
+    if isinstance(elem, (DB.Grid, DB.Level, DB.ReferencePlane, DB.CurveElement)):
+        return DB.Reference(elem)
+    return None
+
+
+def _anchor_point(elem, view):
+    """A point on/near the element, used to place the dimension line."""
+    try:
+        loc = elem.Location
+        if loc is not None and hasattr(loc, "Curve"):
+            return loc.Curve.Evaluate(0.5, True)
+        if loc is not None and hasattr(loc, "Point"):
+            return loc.Point
+    except Exception:
+        pass
+    try:
+        if isinstance(elem, DB.Grid):
+            return elem.Curve.Evaluate(0.5, True)
+    except Exception:
+        pass
+    bb = elem.get_BoundingBox(view) or elem.get_BoundingBox(None)
+    if bb:
+        return bb.Min.Add(bb.Max).Multiply(0.5)
+    return None
 
 
 def register_annotation_routes(api):
@@ -35,7 +88,18 @@ def register_annotation_routes(api):
             data = json.loads(request.data) if isinstance(request.data, str) else request.data
 
             element_ids = data.get("element_ids", [])
-            dimension_type = data.get("dimension_type", "linear")
+            dimension_type = (data.get("dimension_type") or "linear").lower()
+
+            if dimension_type == "angular":
+                return routes.make_response(
+                    data={"error": "Angular dimensions are not supported; use 'linear' or 'aligned'"},
+                    status=400,
+                )
+            if dimension_type not in ("linear", "aligned"):
+                return routes.make_response(
+                    data={"error": "Unknown dimension_type '{}'; use 'linear' or 'aligned'".format(dimension_type)},
+                    status=400,
+                )
 
             if not element_ids:
                 return routes.make_response(
@@ -81,38 +145,12 @@ def register_annotation_routes(api):
 
                 # Try to get a reference from the element
                 try:
-                    # For walls, get the location line reference
-                    if hasattr(elem, "Location") and elem.Location:
-                        loc = elem.Location
-                        if hasattr(loc, "Curve"):
-                            curve = loc.Curve
-                            ref = elem.GetReferenceByName("Center")
-                            if not ref:
-                                # Try getting reference from geometry
-                                options = DB.Options()
-                                options.ComputeReferences = True
-                                options.View = active_view
-                                geom = elem.get_Geometry(options)
-                                if geom:
-                                    for geom_obj in geom:
-                                        if hasattr(geom_obj, "Reference") and geom_obj.Reference:
-                                            ref = geom_obj.Reference
-                                            break
-                                        if hasattr(geom_obj, "GetInstanceGeometry"):
-                                            inst_geom = geom_obj.GetInstanceGeometry()
-                                            if inst_geom:
-                                                for ig in inst_geom:
-                                                    if hasattr(ig, "Reference") and ig.Reference:
-                                                        ref = ig.Reference
-                                                        break
-                            if ref:
-                                ref_array.Append(ref)
-                                # Track midpoint for dimension line placement
-                                mid = curve.Evaluate(0.5, True)
-                                element_points.append(mid)
-                        elif hasattr(loc, "Point"):
-                            point = loc.Point
-                            element_points.append(point)
+                    ref = _dimension_reference(elem)
+                    point = _anchor_point(elem, active_view) if ref else None
+                    if ref and point:
+                        ref_array.Append(ref)
+                        # Track a point for dimension line placement
+                        element_points.append(point)
                 except Exception as ref_err:
                     logger.warning("Could not get reference for element {}: {}".format(
                         eid, str(ref_err)
@@ -131,39 +169,31 @@ def register_annotation_routes(api):
             try:
                 created = []
 
-                # Calculate dimension line position (offset from midpoint)
-                if len(element_points) >= 2:
-                    p1 = element_points[0]
-                    p2 = element_points[-1]
-                    mid = DB.XYZ(
-                        (p1.X + p2.X) / 2.0,
-                        (p1.Y + p2.Y) / 2.0,
-                        (p1.Z + p2.Z) / 2.0,
-                    )
-
-                    # Direction perpendicular to element line
-                    dx = p2.X - p1.X
-                    dy = p2.Y - p1.Y
-                    length = (dx * dx + dy * dy) ** 0.5
-
-                    if length > 0.001:
-                        # Offset perpendicular to the line
-                        offset_dist = 3.0  # 3 feet offset
-                        nx = -dy / length
-                        ny = dx / length
-                        offset_pt = DB.XYZ(mid.X + nx * offset_dist, mid.Y + ny * offset_dist, mid.Z)
-                        dim_line = DB.Line.CreateBound(
-                            DB.XYZ(p1.X + nx * offset_dist, p1.Y + ny * offset_dist, p1.Z),
-                            DB.XYZ(p2.X + nx * offset_dist, p2.Y + ny * offset_dist, p2.Z),
-                        )
-                    else:
-                        dim_line = DB.Line.CreateBound(p1, p2)
+                # Dimension line: "aligned" runs along first->last element;
+                # "linear" runs along the view's horizontal or vertical axis,
+                # whichever is closer to first->last. Offset 3 ft sideways.
+                p1 = element_points[0]
+                p2 = element_points[-1]
+                view_dir = active_view.ViewDirection
+                delta = p2.Subtract(p1)
+                # Keep the dimension line in the view plane.
+                delta = delta.Subtract(view_dir.Multiply(delta.DotProduct(view_dir)))
+                right = active_view.RightDirection
+                up = active_view.UpDirection
+                if dimension_type == "aligned" and delta.GetLength() > 0.001:
+                    axis = delta.Normalize()
+                elif abs(delta.DotProduct(right)) >= abs(delta.DotProduct(up)):
+                    axis = right
                 else:
-                    # Fallback: create a horizontal line
-                    dim_line = DB.Line.CreateBound(
-                        DB.XYZ(0, 10, 0),
-                        DB.XYZ(100, 10, 0),
-                    )
+                    axis = up
+                side = view_dir.CrossProduct(axis).Normalize()
+                offset_dist = 3.0  # 3 feet offset
+                half_span = max(abs(delta.DotProduct(axis)) / 2.0, 1.0)
+                center = p1.Add(p2).Multiply(0.5).Add(side.Multiply(offset_dist))
+                dim_line = DB.Line.CreateBound(
+                    center.Subtract(axis.Multiply(half_span)),
+                    center.Add(axis.Multiply(half_span)),
+                )
 
                 dim = doc.Create.NewDimension(active_view, dim_line, ref_array)
 
@@ -181,7 +211,9 @@ def register_annotation_routes(api):
                         "value": dim_value or "N/A",
                     })
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 message = "Created {} dimension annotation{} in the current view".format(
                     len(created),
@@ -284,7 +316,10 @@ def register_annotation_routes(api):
             tagged_wall_ids = set()
             for tag in existing_tags:
                 try:
-                    if hasattr(tag, "TaggedLocalElementId"):
+                    if hasattr(tag, "GetTaggedLocalElementIds"):  # Revit 2022+
+                        for tagged_id in tag.GetTaggedLocalElementIds():
+                            tagged_wall_ids.add(get_element_id_value(tagged_id))
+                    elif hasattr(tag, "TaggedLocalElementId"):  # removed in 2023
                         tagged_wall_ids.add(get_element_id_value(tag.TaggedLocalElementId))
                 except Exception:
                     continue
@@ -322,14 +357,15 @@ def register_annotation_routes(api):
                         curve = loc.Curve
                         mid = curve.Evaluate(0.5, True)
 
-                        # Create tag using IndependentTag.Create (Revit 2024+)
+                        # 7-arg IndependentTag.Create with the resolved tag type:
+                        # doc, tagTypeId, viewId, ref, addLeader, orientation, point
                         ref = DB.Reference(wall)
                         tag = DB.IndependentTag.Create(
                             doc,
+                            target_tag.Id,
                             active_view.Id,
                             ref,
                             use_leader,
-                            DB.TagMode.TM_ADDBY_CATEGORY,
                             DB.TagOrientation.Horizontal,
                             mid,
                         )
@@ -351,7 +387,9 @@ def register_annotation_routes(api):
                         skipped.append({"wall_id": wall_id_val, "reason": reason})
                         continue
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 walls_total = len(walls)
                 message = "Tagged {} wall{} ({} already tagged, {} failed, {} total in view)".format(

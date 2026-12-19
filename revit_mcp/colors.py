@@ -4,7 +4,7 @@ Color management functionality for Revit elements
 Provides tools for color splashing elements based on parameter values
 """
 
-from utils import get_element_id_value, suppress_warnings
+from utils import get_element_id_value, suppress_warnings, commit_transaction
 from pyrevit import routes, DB
 import json
 import logging
@@ -13,6 +13,16 @@ from collections import defaultdict
 from .utils import normalize_string
 
 logger = logging.getLogger(__name__)
+
+
+def _error(message, status):
+    """Failure result for the helpers below; _respond() turns it into an HTTP error."""
+    return {"error": message, "_http_status": status}
+
+
+def _respond(result):
+    status = result.pop("_http_status", 200)
+    return routes.make_response(data=result, status=status)
 
 
 def generate_distinct_colors(count):
@@ -621,24 +631,25 @@ def color_elements_by_parameter(
                 break
 
         if not target_category:
-            return {
-                "status": "error",
-                "message": "Category '{}' not found".format(category_name),
-            }
+            return _error("Category '{}' not found".format(category_name), 404)
 
-        # Get elements from the category
+        active_view = doc.ActiveView
+        if active_view is None:
+            return _error("No active view to color", 400)
+
+        # Get elements of the category visible in the active view
         collector = (
-            DB.FilteredElementCollector(doc)
+            DB.FilteredElementCollector(doc, active_view.Id)
             .OfCategoryId(target_category.Id)
             .WhereElementIsNotElementType()
         )
         elements = collector.ToElements()
 
         if not elements:
-            return {
-                "status": "error",
-                "message": "No elements found in category '{}'".format(category_name),
-            }
+            return _error(
+                "No elements of category '{}' in the active view".format(category_name),
+                404,
+            )
 
         # Group elements by parameter value using improved method
         parameter_groups = defaultdict(list)
@@ -826,33 +837,9 @@ def color_elements_by_parameter(
 
                 for element in group_elements:
                     try:
-                        # Apply to active view first (CRITICAL FIX!)
-                        active_view = doc.ActiveView
+                        # Overrides are per view: only the active view is colored.
                         active_view.SetElementOverrides(element.Id, override_settings)
                         elements_colored += 1
-
-                        # Optionally apply to other views of same type
-                        try:
-                            if hasattr(active_view, "ViewType"):
-                                view_type = active_view.ViewType
-                                other_views = (
-                                    DB.FilteredElementCollector(doc)
-                                    .OfClass(DB.View)
-                                    .WhereElementIsNotElementType()
-                                )
-                                for view in other_views:
-                                    if (
-                                        not view.IsTemplate
-                                        and hasattr(view, "ViewType")
-                                        and view.ViewType == view_type
-                                        and view.Id != active_view.Id
-                                    ):
-                                        view.SetElementOverrides(
-                                            element.Id, override_settings
-                                        )
-                        except Exception:
-                            pass  # Don't fail if we can't apply to other views
-
                     except Exception as e:
                         logger.warning(
                             "Failed to color element %s: %s",
@@ -860,7 +847,9 @@ def color_elements_by_parameter(
                             e,
                         )
 
-            t.Commit()
+            error = commit_transaction(t)
+            if error:
+                return _error(error, 500)
 
         result = {
             "status": "success",
@@ -888,10 +877,7 @@ def color_elements_by_parameter(
 
     except Exception as e:
         logger.error("Error in color_elements_by_parameter: %s", e)
-        return {
-            "status": "error",
-            "message": "Failed to color elements: {}".format(str(e)),
-        }
+        return _error("Failed to color elements: {}".format(str(e)), 500)
 
 
 def clear_element_colors(doc, category_name):
@@ -916,14 +902,16 @@ def clear_element_colors(doc, category_name):
                 break
 
         if not target_category:
-            return {
-                "status": "error",
-                "message": "Category '{}' not found".format(category_name),
-            }
+            return _error("Category '{}' not found".format(category_name), 404)
 
-        # Get elements from the category
+        # Get active view for clearing overrides
+        active_view = doc.ActiveView
+        if active_view is None:
+            return _error("No active view to clear colors in", 400)
+
+        # Get elements of the category visible in the active view
         collector = (
-            DB.FilteredElementCollector(doc)
+            DB.FilteredElementCollector(doc, active_view.Id)
             .OfCategoryId(target_category.Id)
             .WhereElementIsNotElementType()
         )
@@ -931,14 +919,15 @@ def clear_element_colors(doc, category_name):
 
         if not elements:
             return {
-                "status": "warning",
-                "message": "No elements found in category '{}'".format(category_name),
+                "status": "success",
+                "message": "No elements of category '{}' in the active view; nothing to clear".format(
+                    category_name
+                ),
+                "category": category_name,
+                "elements_processed": 0,
             }
 
         elements_cleared = 0
-
-        # Get active view for clearing overrides
-        active_view = doc.ActiveView
 
         with DB.Transaction(doc, "Clear Element Colors") as t:
             t.Start()
@@ -950,27 +939,6 @@ def clear_element_colors(doc, category_name):
                     empty_override = DB.OverrideGraphicSettings()
                     active_view.SetElementOverrides(element.Id, empty_override)
                     elements_cleared += 1
-
-                    # Optionally clear from other views of same type
-                    try:
-                        if hasattr(active_view, "ViewType"):
-                            view_type = active_view.ViewType
-                            other_views = (
-                                DB.FilteredElementCollector(doc)
-                                .OfClass(DB.View)
-                                .WhereElementIsNotElementType()
-                            )
-                            for view in other_views:
-                                if (
-                                    not view.IsTemplate
-                                    and hasattr(view, "ViewType")
-                                    and view.ViewType == view_type
-                                    and view.Id != active_view.Id
-                                ):
-                                    view.SetElementOverrides(element.Id, empty_override)
-                    except Exception:
-                        pass  # Don't fail if we can't clear from other views
-
                 except Exception as e:
                     logger.warning(
                         "Failed to clear colors for element %s: %s",
@@ -978,7 +946,9 @@ def clear_element_colors(doc, category_name):
                         e,
                     )
 
-            t.Commit()
+            error = commit_transaction(t)
+            if error:
+                return _error(error, 500)
 
         return {
             "status": "success",
@@ -991,10 +961,7 @@ def clear_element_colors(doc, category_name):
 
     except Exception as e:
         logger.error("Error in clear_element_colors: %s", e)
-        return {
-            "status": "error",
-            "message": "Failed to clear colors: {}".format(str(e)),
-        }
+        return _error("Failed to clear colors: {}".format(str(e)), 500)
 
 
 def list_category_parameters(doc, category_name):
@@ -1019,10 +986,7 @@ def list_category_parameters(doc, category_name):
                 break
 
         if not target_category:
-            return {
-                "status": "error",
-                "message": "Category '{}' not found".format(category_name),
-            }
+            return _error("Category '{}' not found".format(category_name), 404)
 
         # Get a sample element from the category to check parameters
         collector = (
@@ -1033,10 +997,7 @@ def list_category_parameters(doc, category_name):
         elements = collector.ToElements()
 
         if not elements:
-            return {
-                "status": "error",
-                "message": "No elements found in category '{}'".format(category_name),
-            }
+            return _error("No elements found in category '{}'".format(category_name), 404)
 
         # Get parameters from the first element
         sample_element = elements[0]
@@ -1081,10 +1042,7 @@ def list_category_parameters(doc, category_name):
 
     except Exception as e:
         logger.error("Error in list_category_parameters: %s", e)
-        return {
-            "status": "error",
-            "message": "Failed to list parameters: {}".format(str(e)),
-        }
+        return _error("Failed to list parameters: {}".format(str(e)), 500)
 
 
 def register_color_routes(api):
@@ -1125,7 +1083,7 @@ def register_color_routes(api):
                 doc, category_name, parameter_name, use_gradient, custom_colors
             )
 
-            return routes.make_response(data=result)
+            return _respond(result)
 
         except Exception as e:
             logger.error("Error in color_splash route: %s", e)
@@ -1157,7 +1115,7 @@ def register_color_routes(api):
 
             result = clear_element_colors(doc, category_name)
 
-            return routes.make_response(data=result)
+            return _respond(result)
 
         except Exception as e:
             logger.error("Error in clear_colors route: %s", e)
@@ -1189,7 +1147,7 @@ def register_color_routes(api):
 
             result = list_category_parameters(doc, category_name)
 
-            return routes.make_response(data=result)
+            return _respond(result)
 
         except Exception as e:
             logger.error("Error in list_category_parameters route: %s", e)

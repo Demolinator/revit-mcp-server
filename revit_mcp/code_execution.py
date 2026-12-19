@@ -4,7 +4,7 @@ Code Execution Module for Revit MCP
 Handles direct execution of IronPython code in Revit context.
 """
 from pyrevit import routes, revit, DB
-from utils import suppress_warnings
+from utils import commit_transaction, suppress_warnings
 import json
 import logging
 import sys
@@ -94,7 +94,12 @@ def register_code_execution_routes(api):
             captured_output.close()
 
             if exec_error is None:
-                t.Commit()
+                commit_error = commit_transaction(t)
+                if commit_error:
+                    return routes.make_response(
+                        data={"error": commit_error, "partial_output": output},
+                        status=500,
+                    )
                 # The code itself is not echoed back: the caller already has it.
                 return routes.make_response(
                     data={

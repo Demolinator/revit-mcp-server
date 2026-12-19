@@ -4,9 +4,14 @@ Interop Module for Revit MCP
 Handles IFC export and external file linking/importing
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
+from utils import (
+    get_element_name,
+    get_element_id_value,
+    suppress_warnings,
+    commit_transaction,
+)
 from revit_mcp.paths import check_path
-from pyrevit import routes, revit, DB
+from pyrevit import routes, DB
 import clr
 import json
 import os
@@ -16,6 +21,54 @@ import logging
 logger = logging.getLogger(__name__)
 
 MM_TO_FEET = 1.0 / 304.8
+
+
+def _find_view_by_name(doc, view_name):
+    """Non-template view called view_name. When several views share the name
+    (e.g. a floor plan and a ceiling plan of the same level) the FloorPlan wins."""
+    fallback = None
+    collector = DB.FilteredElementCollector(doc).OfClass(DB.View).WhereElementIsNotElementType()
+    for v in collector:
+        try:
+            if v.IsTemplate or get_element_name(v) != view_name:
+                continue
+        except Exception:
+            continue
+        if v.ViewType == DB.ViewType.FloorPlan:
+            return v
+        if fallback is None:
+            fallback = v
+    return fallback
+
+
+def _position_offset(position):
+    """XYZ offset in feet from a {"x","y","z"} mm dict, or None for no move.
+    Raises ValueError on non-numeric values."""
+    if not position:
+        return None
+    offset = DB.XYZ(
+        float(position.get("x", 0) or 0) * MM_TO_FEET,
+        float(position.get("y", 0) or 0) * MM_TO_FEET,
+        float(position.get("z", 0) or 0) * MM_TO_FEET,
+    )
+    if offset.IsZeroLength():
+        return None
+    return offset
+
+
+def _move_element(doc, element_id, offset):
+    """Move an element by offset, temporarily unpinning it if needed."""
+    elem = doc.GetElement(element_id)
+    pinned = False
+    try:
+        pinned = bool(elem.Pinned)
+        if pinned:
+            elem.Pinned = False
+    except Exception:
+        pinned = False
+    DB.ElementTransformUtils.MoveElement(doc, element_id, offset)
+    if pinned:
+        elem.Pinned = True
 
 
 def register_interop_routes(api):
@@ -73,27 +126,29 @@ def register_interop_routes(api):
 
             # Filter by view if specified
             if view_name:
-                views = (
-                    DB.FilteredElementCollector(doc)
-                    .OfClass(DB.View)
-                    .WhereElementIsNotElementType()
-                    .ToElements()
-                )
-                target_view = None
-                for v in views:
-                    if get_element_name(v) == view_name and not v.IsTemplate:
-                        target_view = v
-                        break
-                if target_view:
-                    ifc_options.FilterViewId = target_view.Id
+                target_view = _find_view_by_name(doc, view_name)
+                if not target_view:
+                    return routes.make_response(
+                        data={"error": "View '{}' not found; omit view_name to export the whole model".format(view_name)},
+                        status=404,
+                    )
+                ifc_options.FilterViewId = target_view.Id
 
             t = DB.Transaction(doc, "Export IFC via MCP")
             t.Start()
             suppress_warnings(t)
 
             try:
-                doc.Export(output_dir or ".", file_name, ifc_options)
-                t.Commit()
+                exported = doc.Export(output_dir or ".", file_name, ifc_options)
+                if not exported:
+                    t.RollBack()
+                    return routes.make_response(
+                        data={"error": "Revit reported the IFC export did not complete; check that the IFC exporter add-in is installed"},
+                        status=500,
+                    )
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
             except Exception as tx_error:
                 if t.HasStarted() and not t.HasEnded():
                     t.RollBack()
@@ -153,11 +208,23 @@ def register_interop_routes(api):
                 )
 
             mode = data.get("mode", "link")
-            position = data.get("position")
+            try:
+                offset = _position_offset(data.get("position"))
+            except (TypeError, ValueError, AttributeError):
+                return routes.make_response(
+                    data={"error": "position must be an object with numeric x, y, z in mm"},
+                    status=400,
+                )
 
             file_ext = os.path.splitext(file_path)[1].lower()
             file_name = os.path.basename(file_path)
             file_type = file_ext.lstrip(".").upper()
+
+            if file_ext == ".3dm" and not hasattr(DB, "ImportOptions3DM"):
+                return routes.make_response(
+                    data={"error": "Rhino (.3dm) import is not supported by this Revit version"},
+                    status=400,
+                )
 
             t = DB.Transaction(doc, "Link/Import File via MCP")
             t.Start()
@@ -165,6 +232,7 @@ def register_interop_routes(api):
 
             try:
                 result_id = None
+                placed_id = None  # ElementId of the instance to move to `position`
 
                 if file_ext == ".rvt":
                     # Revit link
@@ -177,29 +245,37 @@ def register_interop_routes(api):
                         link_instance = DB.RevitLinkInstance.Create(doc, link_result.ElementId)
                         if link_instance:
                             result_id = get_element_id_value(link_instance)
+                            placed_id = link_instance.Id
 
-                elif file_ext in (".dwg", ".dxf", ".dgn", ".sat", ".skp", ".3dm"):
-                    # CAD / 3D solid geometry. Use the correct options per format,
-                    # and capture the created element via an out-param Reference
-                    # (the previous None placeholder never captured the result).
+                elif file_ext in (".sat", ".skp", ".3dm"):
+                    # 3D solid geometry: import-only (not linkable). These option
+                    # types use the 3-argument Import overload, which returns the
+                    # new element's ElementId.
                     active_view = doc.ActiveView
                     if file_ext == ".sat":
                         options = DB.SATImportOptions()
                     elif file_ext == ".skp":
                         options = DB.SKPImportOptions()
-                    elif file_ext == ".3dm":
-                        # Rhino import also uses SAT-style options in Revit's importer
-                        options = DB.SATImportOptions()
+                    else:
+                        options = DB.ImportOptions3DM()
+                    new_id = doc.Import(file_path, options, active_view)
+                    mode = "import"
+                    if new_id and new_id != DB.ElementId.InvalidElementId:
+                        result_id = get_element_id_value(new_id)
+                        placed_id = new_id
+
+                elif file_ext in (".dwg", ".dxf", ".dgn"):
+                    # CAD: capture the created element via an out-param Reference.
+                    active_view = doc.ActiveView
+                    if file_ext == ".dgn" and hasattr(DB, "DGNImportOptions"):
+                        options = DB.DGNImportOptions()
                     else:
                         options = DB.DWGImportOptions()
-                        options.Placement = DB.ImportPlacement.Origin
+                    options.Placement = DB.ImportPlacement.Origin
 
                     idref = clr.Reference[DB.ElementId]()
-                    # SAT/SKP/3DM are import-only (not linkable); force import.
-                    do_link = (mode == "link") and file_ext in (".dwg", ".dxf", ".dgn")
-                    if do_link:
+                    if mode == "link":
                         doc.Link(file_path, options, active_view, idref)
-                        mode = "link"
                     else:
                         doc.Import(file_path, options, active_view, idref)
                         mode = "import"
@@ -207,6 +283,7 @@ def register_interop_routes(api):
                     try:
                         if idref.Value and idref.Value != DB.ElementId.InvalidElementId:
                             result_id = get_element_id_value(idref.Value)
+                            placed_id = idref.Value
                     except Exception:
                         result_id = None
 
@@ -217,11 +294,25 @@ def register_interop_routes(api):
                         status=400,
                     )
 
-                t.Commit()
+                moved = False
+                if offset is not None:
+                    if placed_id is None:
+                        t.RollBack()
+                        return routes.make_response(
+                            data={"error": "File was loaded but the placed instance could not be found to move it to position; nothing was changed"},
+                            status=500,
+                        )
+                    _move_element(doc, placed_id, offset)
+                    moved = True
+
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 return routes.make_response(
                     data={
                         "status": "success",
+                        "moved_to_position": moved,
                         "element_id": result_id,
                         "file_name": file_name,
                         "file_type": file_type,
