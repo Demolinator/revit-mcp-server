@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Document tools — saving and persistence"""
 
-from .utils import Context, DESTRUCTIVE, format_response
+from .utils import Context, DESTRUCTIVE, LONG_TIMEOUT, format_response
 
 
 def register_document_tools(mcp, revit_get, revit_post, revit_image=None):
@@ -29,5 +29,5 @@ def register_document_tools(mcp, revit_get, revit_post, revit_image=None):
             ctx: MCP context for logging
         """
         data = {"file_path": file_path, "overwrite": overwrite}
-        response = await revit_post("/save_document/", data, ctx)
+        response = await revit_post("/save_document/", data, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Clash detection tools — hard interference checking for BIM coordination"""
 
-from .utils import Context, format_response
+from .utils import Context, LONG_TIMEOUT, READ_ONLY, format_response
 
 
 def register_clash_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register clash detection tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def check_clashes(
         set_a_categories: list[str] | None = None,
         set_b_categories: list[str] | None = None,
@@ -46,5 +46,5 @@ def register_clash_tools(mcp, revit_get, revit_post, revit_image=None):
             "set_b_categories": set_b_categories,
             "max_clashes": max_clashes,
         }
-        response = await revit_post("/clash_check/", data, ctx)
+        response = await revit_post("/clash_check/", data, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

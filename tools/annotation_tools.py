@@ -1,17 +1,19 @@
 # -*- coding: utf-8 -*-
 """Annotation tools — dimensions and wall tags"""
 
-from .utils import Context, format_response
+from typing import Literal
+
+from .utils import ADDITIVE, Context, format_response
 
 
 def register_annotation_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register annotation tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_dimensions(
         element_ids: list[int],
-        dimension_type: str = "linear",
+        dimension_type: Literal["linear", "aligned"] = "linear",
         ctx: Context = None,
     ) -> str:
         """Create dimension annotations for elements in the current view.
@@ -22,7 +24,8 @@ def register_annotation_tools(mcp, revit_get, revit_post, revit_image=None):
 
         Args:
             element_ids: List of element IDs to dimension
-            dimension_type: Type of dimension — "linear", "aligned", or "angular"
+            dimension_type: "linear" (along the view's horizontal or vertical axis)
+                or "aligned" (parallel to the line between the first and last element)
                 (defaults to "linear")
             ctx: MCP context for logging
         """
@@ -30,7 +33,7 @@ def register_annotation_tools(mcp, revit_get, revit_post, revit_image=None):
         response = await revit_post("/create_dimensions/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def tag_walls(
         use_leader: bool = False,
         tag_type_name: str | None = None,

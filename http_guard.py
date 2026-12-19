@@ -24,11 +24,12 @@ LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
 def hostname_of(host_header):
-    """'localhost:8000' -> 'localhost'; '[::1]:8000' -> '::1'."""
+    """'localhost:8000' -> 'localhost'; '[::1]:8000' -> '::1'; 'localhost.' -> 'localhost'."""
     host = (host_header or "").strip().lower()
     if host.startswith("["):
         return host[1:].split("]", 1)[0]
-    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+    host = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+    return host.rstrip(".")
 
 
 def allowed_hosts(bind_host, extra=""):
@@ -62,23 +63,28 @@ class HTTPGuard(object):
         self.token = token or None
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http":  # lifespan events pass straight through
+        if scope["type"] == "lifespan":
             return await self.app(scope, receive, send)
+        if scope["type"] != "http":  # no websocket transport: refuse rather than skip the checks
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+            return None
 
         headers = {k.decode("latin-1").lower(): v.decode("latin-1")
                    for k, v in scope.get("headers", [])}
 
         if hostname_of(headers.get("host")) not in self.hosts:
-            return await _reject(send, 403, "Host not allowed")
+            return await _reject(send, 403, "Host not allowed. Add it to MCP_ALLOWED_HOSTS "
+                                            "if this server should answer to that name.")
 
         origin = headers.get("origin")
         if origin and (urlsplit(origin).hostname or "").lower() not in self.hosts:
             return await _reject(send, 403, "Origin not allowed")
 
         if self.token:
-            supplied = headers.get("authorization", "")
-            expected = "Bearer " + self.token
-            if not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+            scheme, _, supplied = headers.get("authorization", "").partition(" ")
+            if scheme.lower() != "bearer" or not hmac.compare_digest(
+                    supplied.strip().encode("utf-8"), self.token.encode("utf-8")):
                 return await _reject(send, 401, "Missing or invalid bearer token",
                                      [(b"www-authenticate", b"Bearer")])
 

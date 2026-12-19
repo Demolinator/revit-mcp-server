@@ -262,9 +262,11 @@ def tool_text(result):
 
 
 def test_code_execution_is_off_by_default(monkeypatch):
+    from tools.utils import ToolError
     monkeypatch.delenv("REVIT_MCP_ALLOW_CODE", raising=False)
-    text = tool_text(call_tool("execute_revit_code", {"code": "print(1)"}))
-    assert text == code_execution_tools.DISABLED_MESSAGE
+    with pytest.raises(ToolError) as caught:
+        call_tool("execute_revit_code", {"code": "print(1)"})
+    assert code_execution_tools.DISABLED_MESSAGE in str(caught.value)
 
 
 def test_code_execution_can_be_enabled(monkeypatch):
@@ -285,3 +287,41 @@ def test_save_document_does_not_overwrite_by_default():
     schema = {t.name: t for t in run(main.mcp.list_tools())}["save_document"].inputSchema
     assert schema["properties"]["overwrite"]["default"] is False
 
+
+
+# --- review follow-ups ------------------------------------------------------------
+
+def test_json_404_is_passed_through_not_reported_as_missing_route():
+    client = main.RevitClient("http://revit.test/revit_mcp", token_loader=lambda: "t")
+    client._http = httpx.AsyncClient(base_url=client.root, transport=httpx.MockTransport(
+        lambda r: httpx.Response(404, json={"error": "View 'L9' not found", "available_views": ["Level 1"]})))
+    body = run(client.get("/get_view/L9"))
+    assert body["error"] == "View 'L9' not found" and body["available_views"] == ["Level 1"]
+
+
+def test_bearer_scheme_is_case_insensitive_and_trailing_dot_host_ok():
+    assert status_of(guarded_client(token="t0k"), authorization="bearer t0k") == 200
+    assert status_of(guarded_client(), host="localhost.:8000") == 200
+
+
+def test_status_tool_reports_a_rejected_token():
+    from mcp.server.fastmcp import FastMCP
+    from tools.status_tools import register_status_tools
+    from tools.utils import ToolError
+
+    async def fake_get(path, ctx=None, timeout=None, params=None):
+        if path == "/status/":
+            return {"status": "active", "health": "healthy"}
+        return "Error: Revit refused the request (HTTP 401): bad token"
+
+    server = FastMCP("t")
+    register_status_tools(server, fake_get)
+    with pytest.raises(ToolError) as caught:
+        run(server.call_tool("get_revit_status", {}))
+    assert "Authentication: FAILED" in str(caught.value)
+
+
+def test_every_tool_is_annotated():
+    for tool in run(main.mcp.list_tools()):
+        assert tool.annotations is not None, tool.name
+        assert tool.annotations.readOnlyHint is not None, tool.name

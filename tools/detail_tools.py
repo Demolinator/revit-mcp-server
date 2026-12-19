@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Detail tools — detail lines for view-specific annotation"""
 
-from .utils import Context, format_response
+from .utils import ADDITIVE, Context, format_response
 
 
 def register_detail_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register detail tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_detail_line(
         start_point: dict,
         end_point: dict,

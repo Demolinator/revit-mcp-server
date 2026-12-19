@@ -3,13 +3,13 @@
 
 from typing import Any, Dict
 
-from .utils import Context, DESTRUCTIVE, format_response
+from .utils import ADDITIVE, Context, DESTRUCTIVE, LONG_TIMEOUT, READ_ONLY, format_response
 
 
 def register_family_tools(mcp, revit_get, revit_post):
     """Register place_family, list_families, list_family_categories, load_family."""
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def place_family(
         family_name: str,
         type_name: str | None = None,
@@ -49,7 +49,7 @@ def register_family_tools(mcp, revit_get, revit_post):
         }
         return format_response(await revit_post("/place_family/", payload, ctx))
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def list_families(
         contains: str | None = None, limit: int = 50, ctx: Context = None
     ) -> str:
@@ -66,7 +66,7 @@ def register_family_tools(mcp, revit_get, revit_post):
             query["limit"] = str(limit)
         return format_response(await revit_get("/list_families/", ctx, params=query))
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def list_family_categories(ctx: Context = None) -> str:
         """List the categories that have loadable families in this model, with counts."""
         return format_response(await revit_get("/list_family_categories/", ctx))
@@ -85,5 +85,5 @@ def register_family_tools(mcp, revit_get, revit_post):
                 "C:\\ProgramData\\Autodesk\\RVT 2027\\Libraries\\English\\Furniture\\Chair.rfa"
             ctx: MCP context for logging
         """
-        response = await revit_post("/load_family/", {"file_path": file_path}, ctx)
+        response = await revit_post("/load_family/", {"file_path": file_path}, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

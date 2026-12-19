@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Analysis tools — element filtering, rooms, materials, and statistics"""
 
-from .utils import Context, format_response
+from .utils import Context, LONG_TIMEOUT, READ_ONLY, format_response
 
 
 def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register analysis tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def ai_element_filter(
         category: str | None = None,
         type_name: str | None = None,
@@ -44,7 +44,7 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
         response = await revit_post("/ai_filter/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def export_room_data(
         ctx: Context = None,
     ) -> str:
@@ -56,10 +56,10 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
         Args:
             ctx: MCP context for logging
         """
-        response = await revit_get("/room_data/", ctx)
+        response = await revit_get("/room_data/", ctx, timeout=LONG_TIMEOUT)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def get_material_quantities(
         categories: list[str] | None = None,
         ctx: Context = None,
@@ -75,10 +75,10 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
             ctx: MCP context for logging
         """
         data = {"categories": categories}
-        response = await revit_post("/material_quantities/", data, ctx)
+        response = await revit_post("/material_quantities/", data, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def analyze_model_statistics(
         ctx: Context = None,
     ) -> str:
@@ -90,5 +90,5 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
         Args:
             ctx: MCP context for logging
         """
-        response = await revit_get("/model_statistics/", ctx)
+        response = await revit_get("/model_statistics/", ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

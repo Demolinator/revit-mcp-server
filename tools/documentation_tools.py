@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Documentation tools — sheets, schedules, and document export"""
 
-from .utils import Context, format_response
+from .utils import ADDITIVE, Context, DESTRUCTIVE, LONG_TIMEOUT, format_response
 
 
 def register_documentation_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register documentation tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_sheet(
         sheet_number: str | None = None,
         sheet_name: str = "Unnamed Sheet",
@@ -35,7 +35,7 @@ def register_documentation_tools(mcp, revit_get, revit_post, revit_image=None):
         response = await revit_post("/create_sheet/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_schedule(
         category: str,
         fields: list[str] | None = None,
@@ -63,7 +63,7 @@ def register_documentation_tools(mcp, revit_get, revit_post, revit_image=None):
         response = await revit_post("/create_schedule/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=DESTRUCTIVE)
     async def export_document(
         view_name: str | None = None,
         format: str = "pdf",
@@ -86,5 +86,5 @@ def register_documentation_tools(mcp, revit_get, revit_post, revit_image=None):
             "format": format,
             "resolution": resolution,
         }
-        response = await revit_post("/export_document/", data, ctx)
+        response = await revit_post("/export_document/", data, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """MEP tools — ducts, pipes, and mechanical/plumbing systems"""
 
-from .utils import Context, format_response
+from .utils import ADDITIVE, Context, format_response
 
 
 def register_mep_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register MEP tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_duct(
         start_point: dict,
         end_point: dict,
@@ -53,7 +53,7 @@ def register_mep_tools(mcp, revit_get, revit_post, revit_image=None):
         response = await revit_post("/create_duct/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_pipe(
         start_point: dict,
         end_point: dict,
@@ -89,7 +89,7 @@ def register_mep_tools(mcp, revit_get, revit_post, revit_image=None):
         response = await revit_post("/create_pipe/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_mep_system(
         system_type: str,
         system_name: str,

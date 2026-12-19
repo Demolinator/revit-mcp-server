@@ -115,3 +115,96 @@ gets 401.
 - If Revit runs on a different machine from the MCP server, copy that
   machine's token into `REVIT_MCP_TOKEN`.
 - Network (UNC) paths are refused.
+
+## Round 2: full code review (correctness and MCP quality)
+
+Three reviewers covered the whole codebase: Revit routes (two halves) and the
+MCP server. Each finding was checked on both the tool side and the route side.
+About 35 verified issues; the MCP server was graded **5.5/10** from the AI
+client's point of view.
+
+### Fixed on this branch
+
+**Everything (systemic)**
+- Rolled-back transactions were reported as success. A Revit error at commit
+  time rolls the change back without raising, so tools returned element IDs
+  that didn't exist. Now `commit_transaction()` is used at every commit
+  (~30 sites), and the reason is returned.
+- Failures came back with `isError=false`. Now `format_response` raises
+  `ToolError`. A batch where every item failed is also an error.
+- Any 404 was reported as "route missing, reinstall the extension", hiding
+  messages like "view not found" and their `available_*` lists. Now JSON 404s
+  pass through.
+
+**MCP server**
+- All 48 tools annotated as `READ_ONLY`, `ADDITIVE`, `MODIFYING` or
+  `DESTRUCTIVE`.
+- 10-minute timeout for slow tools (exports, clash, save, load, link), and the
+  timeout message warns against retrying blindly.
+- Typed schemas for walls/beams, floors/roofs/ceilings, levels, grids and room
+  locations: mm points and allowed values.
+- Compact JSON, a 60k-character cap with a hint, and paging for
+  `get_current_view_elements`.
+- `get_revit_status` now verifies the token.
+- Token files with a BOM are read correctly. The bearer scheme is
+  case-insensitive. A trailing-dot host is accepted. Websockets are refused.
+
+**Units and data**
+- Double parameters were written in feet. They now convert from mm / m² / m³ /
+  degrees.
+- `get_current_view_elements` and `model_info` returned feet and square feet;
+  they now return mm and m², with the unit in the key.
+- `model_info` warning counts were always 0.
+
+**Wrong results**
+- Ceilings were created as floors.
+- `create_room` without a location made an unplaced room.
+- Room separation lines ignored `level_name`.
+- Mirror used a 45° plane.
+- Deleting a wall together with its door failed; moves and copies acted
+  element by element.
+- `list_families` ignored `contains` and `limit`.
+- Doors and windows were hosted on a wall at any distance.
+
+**Silent fallbacks** (a wrong name used another item without saying so)
+- Framing type and level, MEP system and level, and ignored duct sizes.
+- `create_mep_system` wrote the name into Comments.
+
+**Broken annotation tools**
+- `create_dimensions` had no valid references for walls, and ignored
+  `dimension_type`.
+- `tag_walls` ignored the tag type and duplicated tags on 2023+.
+- Rooms couldn't be tagged.
+
+**Views and exports**
+- Section views had a left-handed transform, so `CreateSection` failed.
+  Elevation markers were created at scale 1.
+- Image export treated DPI as pixel width and returned a path that didn't
+  exist. Exports also ran inside a transaction.
+- Views were looked up by name only, so a ceiling plan could be picked instead
+  of the floor plan.
+
+**Link and IFC**
+- `link_file` ignored `position` and used the wrong import overloads.
+- `export_ifc` exported the whole model when the view wasn't found.
+
+**Large models**
+- The clash check had no quick pre-filter and no work cap, so it could hang
+  Revit.
+- Colour splash overrode elements in every view of the same type.
+
+All of these pass the offline tests (96), the IronPython 2.7 check and the
+simulator demo. **They change Revit-API code that can only be proven in
+Revit.** The fix notes list what most needs a live check: ceiling creation,
+dimension references, room tags, link moves, 3DM import, and image/PDF export
+paths.
+
+### Not done yet
+- Upgrade the MCP SDK past 1.10 (issue #13) for structured output and the SDK's
+  own transport security.
+- Resources (`revit://levels`, `revit://families`, …) and prompts.
+- Typed schemas for the remaining dict-based tools (MEP, detail lines,
+  transforms, view section box).
+- Merge overlapping tools (`modify_element`/`set_parameter`,
+  `tag_walls`/`tag_elements`, beam via `create_line_based_element` vs
+  `create_structural_framing`).

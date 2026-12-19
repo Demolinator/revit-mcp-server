@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Interop tools — IFC export and external file linking"""
 
-from .utils import Context, DESTRUCTIVE, format_response
+from .utils import Context, DESTRUCTIVE, LONG_TIMEOUT, format_response
 
 
 def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
@@ -35,7 +35,7 @@ def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
         }
         if view_name is not None:
             data["view_name"] = view_name
-        response = await revit_post("/export_ifc/", data, ctx)
+        response = await revit_post("/export_ifc/", data, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)
 
     @mcp.tool(annotations=DESTRUCTIVE)
@@ -59,5 +59,5 @@ def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
         data = {"file_path": file_path, "mode": mode}
         if position is not None:
             data["position"] = position
-        response = await revit_post("/link_file/", data, ctx)
+        response = await revit_post("/link_file/", data, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

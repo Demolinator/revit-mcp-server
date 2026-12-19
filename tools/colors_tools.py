@@ -3,14 +3,14 @@
 
 from typing import List, Optional
 
-from .utils import Context, format_response
+from .utils import Context, LONG_TIMEOUT, MODIFYING, READ_ONLY, format_response
 
 
 def register_colors_tools(mcp, revit_get, revit_post):
     """Register color_splash, clear_colors, and list_category_parameters."""
     del revit_get  # not needed by these tools
 
-    @mcp.tool()
+    @mcp.tool(annotations=MODIFYING)
     async def color_splash(
         category_name: str,
         parameter_name: str,
@@ -39,9 +39,9 @@ def register_colors_tools(mcp, revit_get, revit_post):
         }
         if custom_colors:
             payload["custom_colors"] = custom_colors
-        return format_response(await revit_post("/color_splash/", payload, ctx))
+        return format_response(await revit_post("/color_splash/", payload, ctx, timeout=LONG_TIMEOUT))
 
-    @mcp.tool()
+    @mcp.tool(annotations=MODIFYING)
     async def clear_colors(category_name: str, ctx: Context = None) -> str:
         """Remove color overrides from a category in the active view.
 
@@ -52,7 +52,7 @@ def register_colors_tools(mcp, revit_get, revit_post):
             await revit_post("/clear_colors/", {"category_name": category_name}, ctx)
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def list_category_parameters(category_name: str, ctx: Context = None) -> str:
         """List the parameters available on elements of a category.
 

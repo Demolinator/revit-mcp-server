@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """View management tools — create views and set active view"""
 
-from .utils import Context, format_response
+from .utils import ADDITIVE, Context, MODIFYING, format_response
 
 
 def register_view_management_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register view management tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_view(
         view_type: str,
         name: str,
@@ -44,7 +44,7 @@ def register_view_management_tools(mcp, revit_get, revit_post, revit_image=None)
         response = await revit_post("/create_view/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=MODIFYING)
     async def set_active_view(
         view_name: str,
         ctx: Context = None,

@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Transform tools — move, copy, rotate, and mirror elements"""
 
-from .utils import Context, format_response
+from .utils import Context, MODIFYING, format_response
 
 
 def register_transform_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register transform tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=MODIFYING)
     async def transform_elements(
         element_ids: list[int],
         operation: str,

@@ -9,7 +9,7 @@ import os
 
 from mcp.types import ToolAnnotations
 
-from .utils import Context, format_response
+from .utils import Context, ToolError, format_response
 
 ALLOW_CODE_ENV = "REVIT_MCP_ALLOW_CODE"
 DISABLED_MESSAGE = (
@@ -69,7 +69,7 @@ def register_code_execution_tools(mcp, revit_get, revit_post, revit_image):
                 in Revit's Undo menu.
         """
         if not code_execution_enabled():
-            return DISABLED_MESSAGE
+            raise ToolError(DISABLED_MESSAGE)
         if ctx:
             await ctx.info("Running Revit code: {}".format(description))
         payload = {"code": code, "description": description}

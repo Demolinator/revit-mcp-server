@@ -72,7 +72,10 @@ UNAUTHORIZED_HINT = (
 )
 TIMEOUT_HINT = (
     "Error: Revit did not answer '{path}' within {secs:.0f}s.\n"
-    "Revit may be busy or blocked by an open dialog; check the Revit window."
+    "Revit may be busy or blocked by an open dialog; check the Revit window. "
+    "The operation may still complete inside Revit: check the model (for "
+    "example with get_revit_model_info or list tools) before retrying, or the "
+    "change may be applied twice."
 )
 
 Payload = Dict[str, Any]
@@ -94,9 +97,10 @@ def read_revit_token() -> Optional[str]:
     if token:
         return token
     try:
-        with open(token_path(), "r", encoding="ascii") as handle:
+        # utf-8-sig tolerates a BOM (e.g. a token pasted into Notepad).
+        with open(token_path(), "r", encoding="utf-8-sig") as handle:
             return handle.read().strip() or None
-    except OSError:
+    except (OSError, UnicodeError):
         return None
 
 
@@ -147,7 +151,16 @@ class RevitClient(object):
         if isinstance(response, str):
             return response
         if response.status_code == 404:
-            return NOT_FOUND_HINT.format(path=path)
+            # Routes answer 404 with a JSON {"error": ...} for ordinary "not
+            # found" cases (unknown view, level, element); only a bare 404
+            # means the route itself is missing.
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            if not (isinstance(body, dict) and body.get("error")):
+                return NOT_FOUND_HINT.format(path=path)
+            return body
         if response.status_code in (401, 403):
             try:
                 detail = response.json().get("error", response.text)

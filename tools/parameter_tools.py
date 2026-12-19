@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Parameter tools — read element properties and set parameter values"""
 
-from .utils import Context, format_response
+from .utils import Context, MODIFYING, READ_ONLY, format_response
 
 
 def register_parameter_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register parameter tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def get_element_properties(
         element_id: int,
         include_type_params: bool = True,
@@ -31,7 +31,7 @@ def register_parameter_tools(mcp, revit_get, revit_post, revit_image=None):
         )
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=MODIFYING)
     async def set_parameter(
         element_id: int,
         parameter_name: str,

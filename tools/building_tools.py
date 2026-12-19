@@ -1,16 +1,17 @@
 # -*- coding: utf-8 -*-
 """Building creation tools — walls, floors, roofs, ceilings, and levels"""
 
-from .utils import Context, format_response
+from .schemas import LevelSpec, LineElement, SurfaceElement, dump
+from .utils import ADDITIVE, Context, format_response
 
 
 def register_building_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register building creation tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_line_based_element(
-        elements: list[dict],
+        elements: list[LineElement],
         ctx: Context = None,
     ) -> str:
         """Create walls, beams, and other line-based building elements in Revit.
@@ -32,13 +33,13 @@ def register_building_tools(mcp, revit_get, revit_post, revit_image=None):
                 - name (str): Description for reference (optional)
             ctx: MCP context for logging
         """
-        data = {"elements": elements}
+        data = {"elements": dump(elements)}
         response = await revit_post("/create_line/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_surface_based_element(
-        elements: list[dict],
+        elements: list[SurfaceElement],
         ctx: Context = None,
     ) -> str:
         """Create floors, roofs, ceilings, and other surface-based building elements.
@@ -58,13 +59,13 @@ def register_building_tools(mcp, revit_get, revit_post, revit_image=None):
                 - name (str): Description for reference (optional)
             ctx: MCP context for logging
         """
-        data = {"elements": elements}
+        data = {"elements": dump(elements)}
         response = await revit_post("/create_surface/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_level(
-        levels: list[dict],
+        levels: list[LevelSpec],
         ctx: Context = None,
     ) -> str:
         """Create building levels (floor elevations) in Revit.
@@ -78,6 +79,6 @@ def register_building_tools(mcp, revit_get, revit_post, revit_image=None):
                 - name (str): Level name, e.g. "Ground Floor" (optional, auto-assigned)
             ctx: MCP context for logging
         """
-        data = {"levels": levels}
+        data = {"levels": dump(levels)}
         response = await revit_post("/create_level/", data, ctx)
         return format_response(response)

@@ -1,16 +1,17 @@
 # -*- coding: utf-8 -*-
 """Structure tools — grids and structural framing"""
 
-from .utils import Context, format_response
+from .schemas import GridSpec, dump
+from .utils import ADDITIVE, Context, format_response
 
 
 def register_structure_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register structure tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_grid(
-        grids: list[dict],
+        grids: list[GridSpec],
         ctx: Context = None,
     ) -> str:
         """Create grid lines for the structural layout of a building.
@@ -26,11 +27,11 @@ def register_structure_tools(mcp, revit_get, revit_post, revit_image=None):
                 - name (str): Grid line name (optional, auto-assigned)
             ctx: MCP context for logging
         """
-        data = {"grids": grids}
+        data = {"grids": dump(grids)}
         response = await revit_post("/create_grid/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def create_structural_framing(
         elements: list[dict],
         ctx: Context = None,

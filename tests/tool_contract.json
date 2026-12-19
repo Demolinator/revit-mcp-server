@@ -210,6 +210,10 @@
   "properties": {
    "dimension_type": {
     "default": "linear",
+    "enum": [
+     "linear",
+     "aligned"
+    ],
     "title": "Dimension Type",
     "type": "string"
    },
@@ -320,11 +324,70 @@
   "type": "object"
  },
  "create_grid": {
+  "$defs": {
+   "GridSpec": {
+    "additionalProperties": false,
+    "properties": {
+     "end_point": {
+      "$ref": "#/$defs/Point"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Grid name, e.g. \"A\" or \"1\" (auto-named if omitted)",
+      "title": "Name"
+     },
+     "start_point": {
+      "$ref": "#/$defs/Point"
+     }
+    },
+    "required": [
+     "start_point",
+     "end_point"
+    ],
+    "title": "GridSpec",
+    "type": "object"
+   },
+   "Point": {
+    "additionalProperties": false,
+    "description": "A point in millimetres, project coordinates.",
+    "properties": {
+     "x": {
+      "description": "X in millimetres",
+      "title": "X",
+      "type": "number"
+     },
+     "y": {
+      "description": "Y in millimetres",
+      "title": "Y",
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "description": "Z in millimetres (default 0)",
+      "title": "Z",
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "Point",
+    "type": "object"
+   }
+  },
   "properties": {
    "grids": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/GridSpec"
     },
     "title": "Grids",
     "type": "array"
@@ -337,11 +400,40 @@
   "type": "object"
  },
  "create_level": {
+  "$defs": {
+   "LevelSpec": {
+    "additionalProperties": false,
+    "properties": {
+     "elevation": {
+      "description": "Elevation in mm from the project origin",
+      "title": "Elevation",
+      "type": "number"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Level name, e.g. \"Level 2\" (auto-named if omitted)",
+      "title": "Name"
+     }
+    },
+    "required": [
+     "elevation"
+    ],
+    "title": "LevelSpec",
+    "type": "object"
+   }
+  },
   "properties": {
    "levels": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/LevelSpec"
     },
     "title": "Levels",
     "type": "array"
@@ -354,11 +446,146 @@
   "type": "object"
  },
  "create_line_based_element": {
+  "$defs": {
+   "LineElement": {
+    "additionalProperties": false,
+    "description": "A wall or beam drawn from start_point to end_point.",
+    "properties": {
+     "element_type": {
+      "enum": [
+       "wall",
+       "beam"
+      ],
+      "title": "Element Type",
+      "type": "string"
+     },
+     "end_point": {
+      "$ref": "#/$defs/Point"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Wall height in mm (default 3000)",
+      "title": "Height"
+     },
+     "level_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Base level; defaults to the first level",
+      "title": "Level Name"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Label for your own reference",
+      "title": "Name"
+     },
+     "offset": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Base offset from the level in mm (default 0)",
+      "title": "Offset"
+     },
+     "start_point": {
+      "$ref": "#/$defs/Point"
+     },
+     "structural": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Mark as structural (default false)",
+      "title": "Structural"
+     },
+     "type_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Family type, e.g. \"Generic - 200mm\"",
+      "title": "Type Name"
+     }
+    },
+    "required": [
+     "element_type",
+     "start_point",
+     "end_point"
+    ],
+    "title": "LineElement",
+    "type": "object"
+   },
+   "Point": {
+    "additionalProperties": false,
+    "description": "A point in millimetres, project coordinates.",
+    "properties": {
+     "x": {
+      "description": "X in millimetres",
+      "title": "X",
+      "type": "number"
+     },
+     "y": {
+      "description": "Y in millimetres",
+      "title": "Y",
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "description": "Z in millimetres (default 0)",
+      "title": "Z",
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "Point",
+    "type": "object"
+   }
+  },
   "properties": {
    "elements": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/LineElement"
     },
     "title": "Elements",
     "type": "array"
@@ -472,23 +699,37 @@
   "type": "object"
  },
  "create_room": {
+  "$defs": {
+   "Point2D": {
+    "additionalProperties": false,
+    "description": "A plan location in millimetres.",
+    "properties": {
+     "x": {
+      "description": "X in millimetres",
+      "title": "X",
+      "type": "number"
+     },
+     "y": {
+      "description": "Y in millimetres",
+      "title": "Y",
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "Point2D",
+    "type": "object"
+   }
+  },
   "properties": {
    "level_name": {
     "title": "Level Name",
     "type": "string"
    },
    "location": {
-    "anyOf": [
-     {
-      "additionalProperties": true,
-      "type": "object"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Location"
+    "$ref": "#/$defs/Point2D"
    },
    "name": {
     "anyOf": [
@@ -516,7 +757,8 @@
    }
   },
   "required": [
-   "level_name"
+   "level_name",
+   "location"
   ],
   "title": "create_roomArguments",
   "type": "object"
@@ -655,11 +897,140 @@
   "type": "object"
  },
  "create_surface_based_element": {
+  "$defs": {
+   "Point": {
+    "additionalProperties": false,
+    "description": "A point in millimetres, project coordinates.",
+    "properties": {
+     "x": {
+      "description": "X in millimetres",
+      "title": "X",
+      "type": "number"
+     },
+     "y": {
+      "description": "Y in millimetres",
+      "title": "Y",
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "description": "Z in millimetres (default 0)",
+      "title": "Z",
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "Point",
+    "type": "object"
+   },
+   "Segment": {
+    "additionalProperties": false,
+    "description": "One edge of a boundary loop.",
+    "properties": {
+     "p0": {
+      "$ref": "#/$defs/Point"
+     },
+     "p1": {
+      "$ref": "#/$defs/Point"
+     }
+    },
+    "required": [
+     "p0",
+     "p1"
+    ],
+    "title": "Segment",
+    "type": "object"
+   },
+   "SurfaceElement": {
+    "additionalProperties": false,
+    "description": "A floor, roof or ceiling bounded by a closed loop of segments.",
+    "properties": {
+     "boundary": {
+      "description": "Closed loop: each segment's p1 is the next one's p0, and the last p1 equals the first p0",
+      "items": {
+       "$ref": "#/$defs/Segment"
+      },
+      "minItems": 3,
+      "title": "Boundary",
+      "type": "array"
+     },
+     "element_type": {
+      "enum": [
+       "floor",
+       "roof",
+       "ceiling"
+      ],
+      "title": "Element Type",
+      "type": "string"
+     },
+     "level_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Host level; defaults to the first level",
+      "title": "Level Name"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Label for your own reference",
+      "title": "Name"
+     },
+     "offset": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Offset from the level in mm (default 0)",
+      "title": "Offset"
+     },
+     "type_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Floor/roof/ceiling type name",
+      "title": "Type Name"
+     }
+    },
+    "required": [
+     "element_type",
+     "boundary"
+    ],
+    "title": "SurfaceElement",
+    "type": "object"
+   }
+  },
   "properties": {
    "elements": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/SurfaceElement"
     },
     "title": "Elements",
     "type": "array"
@@ -817,7 +1188,30 @@
   "type": "object"
  },
  "get_current_view_elements": {
-  "properties": {},
+  "properties": {
+   "category": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "title": "Category"
+   },
+   "limit": {
+    "default": 200,
+    "title": "Limit",
+    "type": "integer"
+   },
+   "offset": {
+    "default": 0,
+    "title": "Offset",
+    "type": "integer"
+   }
+  },
   "title": "get_current_view_elementsArguments",
   "type": "object"
  },

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Editing tools — delete, modify, and select elements"""
 
-from .utils import Context, DESTRUCTIVE, format_response
+from .utils import Context, DESTRUCTIVE, MODIFYING, READ_ONLY, format_response
 
 
 def register_editing_tools(mcp, revit_get, revit_post, revit_image=None):
@@ -27,7 +27,7 @@ def register_editing_tools(mcp, revit_get, revit_post, revit_image=None):
         response = await revit_post("/delete_elements/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=MODIFYING)
     async def modify_element(
         element_id: int,
         parameters: dict,
@@ -48,7 +48,7 @@ def register_editing_tools(mcp, revit_get, revit_post, revit_image=None):
         response = await revit_post("/modify_element/", data, ctx)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def get_selected_elements(
         ctx: Context = None,
     ) -> str:

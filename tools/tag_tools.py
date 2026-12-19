@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Tagging tools — tag elements with annotation symbols"""
 
-from .utils import Context, format_response
+from .utils import ADDITIVE, Context, format_response
 
 
 def register_tag_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register tag tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def tag_elements(
         element_ids: list[int],
         view_name: str | None = None,
