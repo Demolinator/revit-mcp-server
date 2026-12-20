@@ -1,54 +1,46 @@
 # -*- coding: utf-8 -*-
 """Parameter tools — read element properties and set parameter values"""
 
-from .utils import Context, format_response
+from .utils import Context, MODIFYING, READ_ONLY, format_response
 
 
 def register_parameter_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register parameter tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def get_element_properties(
         element_id: int,
         include_type_params: bool = True,
         ctx: Context = None,
     ) -> str:
-        """Get all properties and parameters of a Revit element.
-
-        Returns the element's category, family, type, and a complete list of
-        both instance and type parameters with their values, storage types,
-        and read-only status.
+        """All parameters of an element (instance, and type unless disabled), with
+        values, storage types and read-only flags.
 
         Args:
-            element_id: Revit element ID to inspect
-            include_type_params: Include type parameters in addition to instance
-                parameters (default: true)
-            ctx: MCP context for logging
+            element_id: Element id.
+            include_type_params: Include type parameters.
         """
         response = await revit_get(
-            "/element_properties/{}".format(element_id), ctx
+            "/element_properties/{}".format(element_id), ctx,
+            params={"include_type_params": str(include_type_params).lower()},
         )
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=MODIFYING)
     async def set_parameter(
         element_id: int,
         parameter_name: str,
         value: str,
         ctx: Context = None,
     ) -> str:
-        """Set a single parameter value on a Revit element.
-
-        Automatically detects the parameter's storage type (String, Integer,
-        Double, ElementId) and converts the value accordingly. Returns old
-        and new values for confirmation.
+        """Set one parameter on an element. Numbers are read in tool units (mm, m2,
+        m3, degrees); returns old and new values.
 
         Args:
-            element_id: Target element ID
-            parameter_name: Name of the parameter to set (e.g., "Comments", "Mark")
-            value: New value as a string — automatically converted to the correct type
-            ctx: MCP context for logging
+            element_id: Element id.
+            parameter_name: e.g. "Comments".
+            value: New value.
         """
         data = {
             "element_id": element_id,

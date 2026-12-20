@@ -4,8 +4,11 @@ Parameters Module for Revit MCP
 Handles reading element properties and setting parameter values
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import (
+    get_element_name, make_element_id, suppress_warnings,
+    commit_transaction, set_parameter_value,
+)
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
@@ -91,7 +94,7 @@ def register_parameter_routes(api):
     """Register all parameter routes with the API"""
 
     @api.route("/element_properties/<element_id>", methods=["GET"])
-    def get_element_properties_handler(doc, element_id):
+    def get_element_properties_handler(doc, element_id, include_type_params=None):
         """Get all properties and parameters of an element."""
         try:
             if not doc:
@@ -151,9 +154,10 @@ def register_parameter_routes(api):
                 except Exception:
                     continue
 
-            # Collect type parameters
+            # Collect type parameters (unless ?include_type_params=false)
+            skip_type = str(include_type_params).strip().lower() in ("false", "0", "no")
             try:
-                type_id = elem.GetTypeId()
+                type_id = None if skip_type else elem.GetTypeId()
                 if type_id and type_id != DB.ElementId.InvalidElementId:
                     elem_type = doc.GetElement(type_id)
                     if elem_type:
@@ -266,7 +270,7 @@ def register_parameter_routes(api):
             if param.IsReadOnly:
                 return routes.make_response(
                     data={"error": "Parameter '{}' is read-only and cannot be modified.".format(parameter_name)},
-                    status=500,
+                    status=400,
                 )
 
             # Get old value
@@ -277,19 +281,19 @@ def register_parameter_routes(api):
             suppress_warnings(t)
 
             try:
-                # Set value based on storage type
-                if param.StorageType == DB.StorageType.String:
-                    param.Set(str(value))
-                elif param.StorageType == DB.StorageType.Integer:
-                    param.Set(int(value))
-                elif param.StorageType == DB.StorageType.Double:
-                    param.Set(float(value))
-                elif param.StorageType == DB.StorageType.ElementId:
-                    param.Set(make_element_id(value))
+                # Set value based on storage type (numbers for Double params
+                # are in tool units: mm, m2, m3, degrees)
+                set_error = set_parameter_value(param, value)
+                if set_error:
+                    t.RollBack()
+                    return routes.make_response(
+                        data={"error": "Could not set '{}': {}".format(parameter_name, set_error)},
+                        status=400,
+                    )
 
-                t.Commit()
-
-                new_value = _get_param_value_display(param, doc)
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 return routes.make_response(
                     data={

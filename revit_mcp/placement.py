@@ -4,8 +4,12 @@ Placement Module for Revit MCP
 Handles family placement and element creation functionality
 """
 
-from utils import get_element_name, find_family_symbol_safely, get_element_id_value, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import (
+    get_element_name, find_family_symbol_safely, get_element_id_value, suppress_warnings,
+    commit_transaction, set_parameter_value,
+)
+from revit_mcp.paths import check_path
+from pyrevit import routes, DB
 import json
 import os
 import traceback
@@ -186,18 +190,13 @@ def register_placement_routes(api):
                     target_symbol.Activate()
                     doc.Regenerate()  # Ensure activation takes effect
 
-                # Determine whether this family must be hosted by a wall
-                # (windows, doors, and other wall-hosted families). Using the
+                # Doors and windows must be hosted by a wall. Using the
                 # non-hosted NewFamilyInstance overload for these silently
                 # produces an unhosted instance snapped to the origin, so we
                 # locate the nearest wall and use the host-based overload.
+                # Other host-based families (ceiling/face/wall-hosted fixtures)
+                # are not auto-hosted: guessing a wall for them is wrong.
                 needs_wall_host = False
-                try:
-                    fpt = target_symbol.Family.FamilyPlacementType
-                    if fpt == DB.FamilyPlacementType.OneLevelBasedHosted:
-                        needs_wall_host = True
-                except Exception:
-                    pass
                 try:
                     if target_symbol.Category:
                         cat_id = get_element_id_value(target_symbol.Category.Id)
@@ -209,28 +208,57 @@ def register_placement_routes(api):
                 except Exception:
                     pass
 
+                if not needs_wall_host:
+                    try:
+                        fpt = target_symbol.Family.FamilyPlacementType
+                        if fpt == DB.FamilyPlacementType.OneLevelBasedHosted:
+                            t.RollBack()
+                            return routes.make_response(
+                                data={
+                                    "error": "Family '{}' is host-based; place_family only auto-hosts doors and windows on walls. Place it on its host in Revit.".format(family_name)
+                                },
+                                status=400,
+                            )
+                    except Exception:
+                        pass
+
                 host_wall = None
+                best_dist = None
                 if needs_wall_host:
-                    # Find the wall whose location curve passes closest to the point.
-                    best_dist = None
+                    # Find the wall whose location curve passes closest to the
+                    # point in plan (the curve sits at the wall's base, so compare
+                    # at the curve's elevation, not the sill height).
                     walls = (
                         DB.FilteredElementCollector(doc)
                         .OfCategory(DB.BuiltInCategory.OST_Walls)
                         .WhereElementIsNotElementType()
                         .ToElements()
                     )
-                    test_pt = DB.XYZ(point.X, point.Y, point.Z)
                     for w in walls:
                         try:
                             wloc = w.Location
                             if not wloc or not hasattr(wloc, "Curve"):
                                 continue
-                            d = wloc.Curve.Distance(test_pt)
+                            curve = wloc.Curve
+                            test_pt = DB.XYZ(point.X, point.Y, curve.GetEndPoint(0).Z)
+                            d = curve.Distance(test_pt)
                             if best_dist is None or d < best_dist:
                                 best_dist = d
                                 host_wall = w
                         except Exception:
                             continue
+
+                    max_host_dist_mm = 1000.0
+                    if host_wall is not None and best_dist * 304.8 > max_host_dist_mm:
+                        t.RollBack()
+                        return routes.make_response(
+                            data={
+                                "error": "Family '{}' must be hosted by a wall, but the nearest wall (id {}) is {:.0f} mm from the requested point (limit {:.0f} mm). Place the point on a wall's location line.".format(
+                                    family_name, get_element_id_value(host_wall), best_dist * 304.8, max_host_dist_mm
+                                )
+                            },
+                            status=400,
+                        )
 
                 # Create the instance
                 if host_wall is not None:
@@ -311,20 +339,15 @@ def register_placement_routes(api):
                     try:
                         param = new_instance.LookupParameter(param_name)
                         if param and not param.IsReadOnly:
-                            # Set parameter based on its storage type
-                            if param.StorageType == DB.StorageType.String:
-                                param.Set(str(param_value))
-                                properties_set.append(param_name)
-                            elif param.StorageType == DB.StorageType.Integer:
-                                param.Set(int(param_value))
-                                properties_set.append(param_name)
-                            elif param.StorageType == DB.StorageType.Double:
-                                param.Set(float(param_value))
-                                properties_set.append(param_name)
-                            else:
+                            # Numbers for Double params are in tool units
+                            # (mm, m2, m3, degrees)
+                            set_error = set_parameter_value(param, param_value)
+                            if set_error:
                                 properties_failed.append(
-                                    "{} (unsupported type)".format(param_name)
+                                    "{} ({})".format(param_name, set_error)
                                 )
+                            else:
+                                properties_set.append(param_name)
                         else:
                             if param:
                                 properties_failed.append(
@@ -339,7 +362,9 @@ def register_placement_routes(api):
                             "{} (error: {})".format(param_name, str(param_error))
                         )
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
                 logger.info("Transaction committed successfully")
 
                 # Get actual placed location (may differ due to level constraints).
@@ -406,6 +431,9 @@ def register_placement_routes(api):
                     data={"error": "file_path is required (full path to a .rfa file)"},
                     status=400,
                 )
+            file_path, path_error = check_path(file_path, extensions=(".rfa",))
+            if path_error:
+                return routes.make_response(data={"error": path_error}, status=400)
             if not os.path.exists(file_path):
                 return routes.make_response(
                     data={"error": "Family file not found: {}".format(file_path)},
@@ -441,9 +469,12 @@ def register_placement_routes(api):
             return routes.make_response(data={"error": str(e)}, status=500)
 
     @api.route("/list_families/", methods=["GET"])
-    def list_families(doc, request):
+    def list_families(doc, request, contains=None, limit=None):
         """
-        Simplified: Get a flat list of up to 50 family names and their types in the current Revit model.
+        Get a flat list of family names and their types in the current Revit model.
+        Query params (passed by pyRevit as keyword arguments):
+            contains: case-insensitive filter on family or type name
+            limit: maximum results (default 50, max 500)
         Returns:
             list: [{ 'family_name': str, 'type_name': str, 'category': str, 'is_active': bool }]
         """
@@ -453,16 +484,30 @@ def register_placement_routes(api):
                     data={"error": "No active Revit document"}, status=503
                 )
 
+            try:
+                limit = int(limit) if limit not in (None, "") else 50
+            except (TypeError, ValueError):
+                return routes.make_response(
+                    data={"error": "limit must be an integer"}, status=400
+                )
+            limit = max(1, min(limit, 500))
+            needle = (contains or "").strip().lower()
+
             symbols = (
                 DB.FilteredElementCollector(doc).OfClass(DB.FamilySymbol).ToElements()
             )
             families = []
+            total = 0
             for symbol in symbols:
-                if len(families) >= 50:
-                    break
                 try:
                     family_name = get_element_name(symbol.Family)
                     type_name = get_element_name(symbol)
+                    if needle and needle not in (family_name or "").lower() \
+                            and needle not in (type_name or "").lower():
+                        continue
+                    total += 1
+                    if len(families) >= limit:
+                        continue
                     category = symbol.Category.Name if symbol.Category else "Unknown"
                     is_active = symbol.IsActive
                     families.append(
@@ -478,8 +523,15 @@ def register_placement_routes(api):
             return routes.make_response(
                 data={
                     "families": families,
+                    "count": len(families),
+                    "total": total,
+                    "truncated": total > len(families),
                     "truncated_total": len(families),
                     "status": "success",
+                    "message": "Showing {} of {} family type(s){}".format(
+                        len(families), total,
+                        " matching '{}'".format(contains) if needle else "",
+                    ),
                 }
             )
         except Exception as e:

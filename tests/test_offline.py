@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 import main
-from tools.utils import format_response
+from tools.utils import MAX_RESULT_CHARS, ToolError, format_response
 
 CONTRACT = os.path.join(os.path.dirname(__file__), "tool_contract.json")
 
@@ -63,18 +63,55 @@ def test_every_tool_has_a_description():
 
 # --- format_response ----------------------------------------------------------
 
-def test_strings_pass_through():
-    assert format_response("Error: boom") == "Error: boom"
+def error_text(response):
+    """format_response raises ToolError for failures; return its message."""
+    with pytest.raises(ToolError) as caught:
+        format_response(response)
+    return str(caught.value)
+
+
+def test_transport_error_strings_raise():
+    assert error_text("Error: boom") == "Error: boom"
 
 
 def test_error_key_is_reported():
-    text = format_response({"error": "Level not found: L9", "traceback": "tb"})
+    text = error_text({"error": "Level not found: L9", "traceback": "tb"})
     assert text.startswith("Error: Level not found: L9")
     assert "Traceback:\ntb" in text
 
 
 def test_failure_status_without_error_key():
-    assert format_response({"status": "failed"}).startswith("Error:")
+    assert error_text({"status": "failed"}).startswith("Error:")
+
+
+def test_batch_with_only_errors_is_a_failure():
+    text = error_text({"status": "success", "message": "Created 0 element(s)", "count": 0,
+                       "created": [], "errors": ["Level not found: L9"]})
+    assert "Level not found: L9" in text
+
+
+def test_partial_batch_is_a_success_that_lists_errors():
+    text = format_response({"status": "success", "message": "Created 1 element(s)", "count": 1,
+                            "created": [{"id": 7}], "errors": ["Level not found: L9"]})
+    assert text.startswith("Created 1") and "Level not found: L9" in text
+
+
+def test_huge_results_are_truncated_with_a_hint():
+    text = format_response({"status": "success", "items": ["x" * 100] * 2000})
+    assert len(text) < MAX_RESULT_CHARS + 300 and "truncated" in text
+
+
+def test_tool_failure_is_flagged_is_error():
+    """Through the MCP protocol a failed call must come back with isError=True."""
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    async def go():
+        async with create_connected_server_and_client_session(main.mcp._mcp_server) as client:
+            return await client.call_tool("execute_revit_code", {"code": "print(1)"})
+
+    os.environ.pop("REVIT_MCP_ALLOW_CODE", None)
+    result = run(go())
+    assert result.isError is True and "disabled" in result.content[0].text
 
 
 def test_message_keeps_created_ids():
@@ -178,12 +215,12 @@ def test_get_revit_view_encodes_hash_in_view_name():
 
     async def fake_image(path, ctx=None):
         captured["path"] = path
-        return "ok"
+        return main.Image(data=b"png", format="png")
 
     mcp = FastMCP("test")
     register_view_tools(mcp, lambda p, c=None: None, lambda p, d, c=None: None, fake_image)
 
-    result = run(mcp.call_tool("get_revit_view", {"view_name": "Plan #2"}))
+    run(mcp.call_tool("get_revit_view", {"view_name": "Plan #2"}))
     assert captured["path"] == "/get_view/Plan%20%232"
     # Also confirm normal names still work
     run(mcp.call_tool("get_revit_view", {"view_name": "Level 1"}))

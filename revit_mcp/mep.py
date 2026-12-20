@@ -4,8 +4,8 @@ MEP Module for Revit MCP
 Handles duct, pipe, and MEP system creation
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings, commit_transaction
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
@@ -13,6 +13,53 @@ import logging
 logger = logging.getLogger(__name__)
 
 MM_TO_FEET = 1.0 / 304.8
+
+
+def _find_level(doc, level_name, z_elev):
+    """Return (level, error_response_data). Unknown level_name -> error; none -> the
+    level the point stands on (the highest at or below z), else the lowest."""
+    levels = (
+        DB.FilteredElementCollector(doc)
+        .OfCategory(DB.BuiltInCategory.OST_Levels)
+        .WhereElementIsNotElementType()
+        .ToElements()
+    )
+    if level_name:
+        for lv in levels:
+            if get_element_name(lv) == level_name:
+                return lv, None
+        return None, {
+            "error": "Level '{}' not found".format(level_name),
+            "available_levels": [get_element_name(lv) for lv in levels],
+        }
+    if levels:
+        below = [lv for lv in levels if lv.Elevation <= z_elev + 0.01]
+        if below:
+            return max(below, key=lambda lv: lv.Elevation), None
+        return min(levels, key=lambda lv: lv.Elevation), None
+    return None, None
+
+
+def _find_system_type(system_types, system_type_name):
+    """Return (system_type, error_response_data). Unknown name -> error; none -> first."""
+    if system_type_name:
+        for st in system_types:
+            if get_element_name(st) == system_type_name:
+                return st, None
+        return None, {
+            "error": "System type '{}' not found".format(system_type_name),
+            "available_system_types": [get_element_name(st) for st in system_types],
+        }
+    return (system_types[0] if system_types else None), None
+
+
+def _set_size(elem, bip, value_mm, label, type_label):
+    """Set a size parameter (mm) via BuiltInParameter; return None or an error message."""
+    param = elem.get_Parameter(bip)
+    if param is None or param.IsReadOnly:
+        return "{} does not apply to {}".format(label, type_label)
+    param.Set(float(value_mm) * MM_TO_FEET)
+    return None
 
 
 def register_mep_routes(api):
@@ -89,34 +136,14 @@ def register_mep_routes(api):
                 .ToElements()
             )
 
-            target_system_type = None
-            if mech_system_types:
-                if system_type_name:
-                    for st in mech_system_types:
-                        if get_element_name(st) == system_type_name:
-                            target_system_type = st
-                            break
-                if not target_system_type:
-                    target_system_type = mech_system_types[0]
+            target_system_type, not_found = _find_system_type(mech_system_types, system_type_name)
+            if not_found:
+                return routes.make_response(data=not_found, status=404)
 
             # Find level
-            level_name = data.get("level_name")
-            levels = (
-                DB.FilteredElementCollector(doc)
-                .OfCategory(DB.BuiltInCategory.OST_Levels)
-                .WhereElementIsNotElementType()
-                .ToElements()
-            )
-            target_level = None
-            if level_name:
-                for lv in levels:
-                    if get_element_name(lv) == level_name:
-                        target_level = lv
-                        break
-            if not target_level and levels:
-                # Use nearest level by elevation
-                z_elev = start.Z
-                target_level = min(levels, key=lambda lv: abs(lv.Elevation - z_elev))
+            target_level, not_found = _find_level(doc, data.get("level_name"), start.Z)
+            if not_found:
+                return routes.make_response(data=not_found, status=404)
 
             if not target_level:
                 return routes.make_response(
@@ -144,22 +171,29 @@ def register_mep_routes(api):
                 width = data.get("width")
                 height = data.get("height")
 
-                if diameter:
-                    d_param = duct.LookupParameter("Diameter")
-                    if d_param and not d_param.IsReadOnly:
-                        d_param.Set(float(diameter) * MM_TO_FEET)
+                type_label = "duct type '{}'".format(get_element_name(target_duct_type))
+                try:
+                    type_label += " ({} shape)".format(target_duct_type.Shape)
+                except Exception:
+                    pass
+                size_error = None
+                for value, bip, label in (
+                    (diameter, DB.BuiltInParameter.RBS_CURVE_DIAMETER_PARAM, "diameter"),
+                    (width, DB.BuiltInParameter.RBS_CURVE_WIDTH_PARAM, "width"),
+                    (height, DB.BuiltInParameter.RBS_CURVE_HEIGHT_PARAM, "height"),
+                ):
+                    if value and not size_error:
+                        size_error = _set_size(duct, bip, value, label, type_label)
+                if size_error:
+                    t.RollBack()
+                    return routes.make_response(
+                        data={"error": size_error + " — use diameter for round ducts, width/height for rectangular or oval ducts"},
+                        status=400,
+                    )
 
-                if width:
-                    w_param = duct.LookupParameter("Width")
-                    if w_param and not w_param.IsReadOnly:
-                        w_param.Set(float(width) * MM_TO_FEET)
-
-                if height:
-                    h_param = duct.LookupParameter("Height")
-                    if h_param and not h_param.IsReadOnly:
-                        h_param.Set(float(height) * MM_TO_FEET)
-
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 return routes.make_response(
                     data={
@@ -254,33 +288,14 @@ def register_mep_routes(api):
                 .ToElements()
             )
 
-            target_system_type = None
-            if piping_system_types:
-                if system_type_name:
-                    for st in piping_system_types:
-                        if get_element_name(st) == system_type_name:
-                            target_system_type = st
-                            break
-                if not target_system_type:
-                    target_system_type = piping_system_types[0]
+            target_system_type, not_found = _find_system_type(piping_system_types, system_type_name)
+            if not_found:
+                return routes.make_response(data=not_found, status=404)
 
             # Find level
-            level_name = data.get("level_name")
-            levels = (
-                DB.FilteredElementCollector(doc)
-                .OfCategory(DB.BuiltInCategory.OST_Levels)
-                .WhereElementIsNotElementType()
-                .ToElements()
-            )
-            target_level = None
-            if level_name:
-                for lv in levels:
-                    if get_element_name(lv) == level_name:
-                        target_level = lv
-                        break
-            if not target_level and levels:
-                z_elev = start.Z
-                target_level = min(levels, key=lambda lv: abs(lv.Elevation - z_elev))
+            target_level, not_found = _find_level(doc, data.get("level_name"), start.Z)
+            if not_found:
+                return routes.make_response(data=not_found, status=404)
 
             if not target_level:
                 return routes.make_response(
@@ -306,11 +321,17 @@ def register_mep_routes(api):
                 # Set diameter if specified
                 diameter = data.get("diameter")
                 if diameter:
-                    d_param = pipe.LookupParameter("Diameter")
-                    if d_param and not d_param.IsReadOnly:
-                        d_param.Set(float(diameter) * MM_TO_FEET)
+                    size_error = _set_size(
+                        pipe, DB.BuiltInParameter.RBS_PIPE_DIAMETER_PARAM, diameter, "diameter",
+                        "pipe type '{}'".format(get_element_name(target_pipe_type)),
+                    )
+                    if size_error:
+                        t.RollBack()
+                        return routes.make_response(data={"error": size_error}, status=400)
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 return routes.make_response(
                     data={
@@ -367,7 +388,6 @@ def register_mep_routes(api):
 
             # Collect element IDs if provided
             element_ids = data.get("element_ids", [])
-            connector_set = None
 
             if element_ids:
                 # Get connectors from the specified elements
@@ -414,16 +434,13 @@ def register_mep_routes(api):
                             if hasattr(c, "MEPSystem") and c.MEPSystem:
                                 existing_systems.add(get_element_id_value(c.MEPSystem))
 
+                renamed_existing = False
                 if existing_systems:
-                    # Rename the first existing system
+                    # The elements already belong to a system: rename it
+                    # rather than creating a new one.
                     sys_id = list(existing_systems)[0]
                     new_system = doc.GetElement(make_element_id(sys_id))
-                    if new_system:
-                        name_param = new_system.LookupParameter("System Name")
-                        if not name_param:
-                            name_param = new_system.LookupParameter("Comments")
-                        if name_param and not name_param.IsReadOnly:
-                            name_param.Set(system_name)
+                    renamed_existing = new_system is not None
                 else:
                     # Try to create a new system with unused connectors
                     first_connector = None
@@ -459,20 +476,38 @@ def register_mep_routes(api):
                         t.RollBack()
                         return routes.make_response(
                             data={
-                                "error": "All connectors are already assigned to systems and could not be renamed.",
+                                "error": "None of the elements has a free MEP connector. Ducts, pipes, "
+                                         "air terminals, mechanical equipment and fixtures have "
+                                         "connectors (walls and floors do not); connectors already in "
+                                         "a system cannot be reused.",
                             },
-                            status=500,
+                            status=400,
                         )
 
                 # Set system name
                 if new_system:
-                    name_param = new_system.LookupParameter("System Name")
-                    if name_param and not name_param.IsReadOnly:
-                        name_param.Set(system_name)
+                    name_param = new_system.get_Parameter(
+                        DB.BuiltInParameter.RBS_SYSTEM_NAME_PARAM
+                    ) or new_system.LookupParameter("System Name")
+                    if not name_param or name_param.IsReadOnly:
+                        t.RollBack()
+                        return routes.make_response(
+                            data={"error": "Could not set the name of system {} (System Name parameter missing or read-only)".format(
+                                get_element_id_value(new_system))},
+                            status=500,
+                        )
+                    name_param.Set(system_name)
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 if new_system:
+                    if renamed_existing:
+                        message = "Renamed existing {} system {} to '{}' (the elements were already in a system; no new system was created)".format(
+                            system_type, get_element_id_value(new_system), system_name)
+                    else:
+                        message = "Created {} system '{}'".format(system_type, system_name)
                     return routes.make_response(
                         data={
                             "status": "success",
@@ -480,7 +515,8 @@ def register_mep_routes(api):
                             "system_name": system_name,
                             "system_type": system_type,
                             "element_count": len(element_ids),
-                            "message": "Created {} system '{}'".format(system_type, system_name),
+                            "renamed_existing": renamed_existing,
+                            "message": message,
                         }
                     )
                 else:

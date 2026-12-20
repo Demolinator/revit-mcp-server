@@ -4,14 +4,80 @@ Documentation Module for Revit MCP
 Handles sheet creation, schedule creation, and document export
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_transaction
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
 import os
+import time
 
 logger = logging.getLogger(__name__)
+
+# Image export resolutions Revit supports, by DPI.
+_IMAGE_RESOLUTIONS = (
+    (72, "DPI_72"),
+    (150, "DPI_150"),
+    (300, "DPI_300"),
+    (600, "DPI_600"),
+)
+
+
+def _image_resolution(dpi):
+    """The DB.ImageResolution nearest to the requested DPI."""
+    try:
+        dpi = float(dpi)
+    except (TypeError, ValueError):
+        dpi = 300.0
+    nearest = min(_IMAGE_RESOLUTIONS, key=lambda item: abs(item[0] - dpi))
+    return getattr(DB.ImageResolution, nearest[1]), nearest[0]
+
+
+def _safe_file_name(name):
+    for ch in '\\/:*?"<>| ':
+        name = name.replace(ch, "_")
+    return name
+
+
+def _newest_export(export_dir, prefix, ext, since):
+    """Newest file in export_dir named prefix*ext written at or after `since`.
+
+    Revit decides the final file name itself (images become
+    "<prefix> - <ViewType> - <ViewName>.png"), so look for what it wrote.
+    """
+    prefix = prefix.lower()
+    ext = ext.lower()
+    candidates = []
+    for f in os.listdir(export_dir):
+        lower = f.lower()
+        if not (lower.startswith(prefix) and lower.endswith(ext)):
+            continue
+        path = os.path.join(export_dir, f)
+        mtime = os.path.getmtime(path)
+        if mtime >= since:
+            candidates.append((mtime, path))
+    if not candidates:
+        return None
+    candidates.sort(reverse=True)
+    return candidates[0][1]
+
+
+def _find_view_by_name(doc, view_name):
+    """Non-template view called view_name. When several views share the name
+    (e.g. a floor plan and a ceiling plan of the same level) the FloorPlan wins."""
+    fallback = None
+    collector = DB.FilteredElementCollector(doc).OfClass(DB.View).WhereElementIsNotElementType()
+    for v in collector:
+        try:
+            if v.IsTemplate or get_element_name(v) != view_name:
+                continue
+        except Exception:
+            continue
+        if v.ViewType == DB.ViewType.FloorPlan:
+            return v
+        if fallback is None:
+            fallback = v
+    return fallback
 
 
 def register_documentation_routes(api):
@@ -58,6 +124,11 @@ def register_documentation_routes(api):
                     except Exception:
                         continue
 
+            if title_block_name and not target_tb:
+                return routes.make_response(data={
+                    "error": "Title block '{}' not found. Available: {}".format(
+                        title_block_name, ", ".join(sorted(get_element_name(tb) for tb in title_blocks)))},
+                    status=404)
             if not target_tb:
                 target_tb = title_blocks[0]
 
@@ -96,7 +167,9 @@ def register_documentation_routes(api):
                 if sheet_name:
                     new_sheet.Name = sheet_name
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 tb_name = get_element_name(target_tb)
 
@@ -224,7 +297,9 @@ def register_documentation_routes(api):
                 except Exception:
                     pass
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 # Get category display name
                 cat_display = category_str.replace("OST_", "").lower()
@@ -299,19 +374,7 @@ def register_documentation_routes(api):
             # Find the view
             target_view = None
             if view_name:
-                views = (
-                    DB.FilteredElementCollector(doc)
-                    .OfClass(DB.View)
-                    .ToElements()
-                )
-                for v in views:
-                    try:
-                        if get_element_name(v) == view_name:
-                            target_view = v
-                            break
-                    except Exception:
-                        continue
-
+                target_view = _find_view_by_name(doc, view_name)
                 if not target_view:
                     return routes.make_response(
                         data={"error": "View '{}' not found in the project".format(view_name)},
@@ -337,128 +400,118 @@ def register_documentation_routes(api):
                 os.makedirs(export_dir)
 
             fmt = export_format.lower()
+            safe_name = _safe_file_name(actual_view_name)
+            dpi_note = None
 
-            t = DB.Transaction(doc, "Export Document via MCP")
-            t.Start()
-            suppress_warnings(t)
+            from System.Collections.Generic import List
+            view_ids = List[DB.ElementId]()
+            view_ids.Add(target_view.Id)
 
-            try:
-                file_path = ""
-                file_size_kb = 0
+            # No transaction: exports don't modify the model, and PDF export
+            # refuses to run inside an open transaction.
+            # Ignore files older than this export (allow for coarse mtimes).
+            started = time.time() - 2
 
-                if fmt == "png" or fmt == "jpg":
-                    # Image export
-                    options = DB.ImageExportOptions()
-                    options.ZoomType = DB.ZoomFitType.FitToPage
-                    options.PixelSize = resolution
-                    options.ExportRange = DB.ExportRange.SetOfViews
+            if fmt == "png" or fmt == "jpg":
+                # Image export
+                options = DB.ImageExportOptions()
+                options.ZoomType = DB.ZoomFitType.FitToPage
+                image_resolution, dpi_used = _image_resolution(resolution)
+                options.ImageResolution = image_resolution
+                options.PixelSize = 2048
+                options.ExportRange = DB.ExportRange.SetOfViews
+                options.SetViewsAndSheets(view_ids)
+                if str(dpi_used) != str(resolution):
+                    dpi_note = "Resolution {} DPI rounded to the nearest supported value, {} DPI".format(
+                        resolution, dpi_used
+                    )
 
-                    view_set = DB.ViewSet()
-                    view_set.Insert(target_view)
+                if fmt == "png":
+                    options.HLRandWFViewsFileType = DB.ImageFileType.PNG
+                    options.ShadowViewsFileType = DB.ImageFileType.PNG
+                else:
+                    options.HLRandWFViewsFileType = DB.ImageFileType.JPGMedium
+                    options.ShadowViewsFileType = DB.ImageFileType.JPGMedium
 
-                    # Use ICollection for SetViewsAndSheets
-                    from System.Collections.Generic import List
-                    view_ids = List[DB.ElementId]()
-                    view_ids.Add(target_view.Id)
-                    options.SetViewsAndSheets(view_ids)
+                options.FilePath = os.path.join(export_dir, safe_name)
 
-                    if fmt == "png":
-                        options.HLRandWFViewsFileType = DB.ImageFileType.PNG
-                    else:
-                        options.HLRandWFViewsFileType = DB.ImageFileType.JPGMedium
+                doc.ExportImage(options)
+                expected_ext = ".png" if fmt == "png" else ".jpg"
 
-                    safe_name = actual_view_name.replace(" ", "_").replace("/", "_")
-                    options.FilePath = os.path.join(export_dir, safe_name)
-
-                    doc.ExportImage(options)
-
-                    # Find the exported file
-                    expected_ext = ".png" if fmt == "png" else ".jpg"
-                    file_path = os.path.join(export_dir, safe_name + expected_ext)
-
-                elif fmt == "pdf":
-                    # PDF export (Revit 2022+)
-                    try:
-                        pdf_options = DB.PDFExportOptions()
-                        pdf_options.FileName = actual_view_name.replace(" ", "_")
-                        pdf_options.Combine = True
-
-                        from System.Collections.Generic import List
-                        view_ids = List[DB.ElementId]()
-                        view_ids.Add(target_view.Id)
-
-                        success = doc.Export(export_dir, view_ids, pdf_options)
-
-                        if success:
-                            file_path = os.path.join(
-                                export_dir,
-                                actual_view_name.replace(" ", "_") + ".pdf"
-                            )
-                        else:
-                            # Fallback to image
-                            t.RollBack()
-                            return routes.make_response(
-                                data={
-                                    "error": "PDF export failed — ensure Revit PDF printer is configured. Try format 'png' as an alternative.",
-                                },
-                                status=500,
-                            )
-                    except Exception as pdf_err:
-                        t.RollBack()
-                        return routes.make_response(
-                            data={
-                                "error": "PDF export not available: {}. Try format 'png' as an alternative.".format(str(pdf_err)),
-                            },
-                            status=500,
-                        )
-
-                elif fmt == "dwg":
-                    # DWG export
-                    try:
-                        dwg_options = DB.DWGExportOptions()
-
-                        from System.Collections.Generic import List
-                        view_ids = List[DB.ElementId]()
-                        view_ids.Add(target_view.Id)
-
-                        safe_name = actual_view_name.replace(" ", "_")
-                        doc.Export(export_dir, safe_name, view_ids, dwg_options)
-                        file_path = os.path.join(export_dir, safe_name + ".dwg")
-                    except Exception as dwg_err:
-                        t.RollBack()
-                        return routes.make_response(
-                            data={"error": "DWG export failed: {}".format(str(dwg_err))},
-                            status=500,
-                        )
-
-                t.Commit()
-
-                # Get file size
+            elif fmt == "pdf":
+                # PDF export (Revit 2022+)
                 try:
-                    if file_path and os.path.exists(file_path):
-                        file_size_kb = int(os.path.getsize(file_path) / 1024)
-                except Exception:
-                    pass
+                    pdf_options = DB.PDFExportOptions()
+                    pdf_options.FileName = safe_name
+                    pdf_options.Combine = True
 
+                    success = doc.Export(export_dir, view_ids, pdf_options)
+                except Exception as pdf_err:
+                    return routes.make_response(
+                        data={
+                            "error": "PDF export not available: {}. Try format 'png' as an alternative.".format(str(pdf_err)),
+                        },
+                        status=500,
+                    )
+                if not success:
+                    return routes.make_response(
+                        data={
+                            "error": "PDF export failed — ensure Revit PDF printer is configured. Try format 'png' as an alternative.",
+                        },
+                        status=500,
+                    )
+                expected_ext = ".pdf"
+
+            else:
+                # DWG export
+                try:
+                    dwg_options = DB.DWGExportOptions()
+                    success = doc.Export(export_dir, safe_name, view_ids, dwg_options)
+                except Exception as dwg_err:
+                    return routes.make_response(
+                        data={"error": "DWG export failed: {}".format(str(dwg_err))},
+                        status=500,
+                    )
+                if not success:
+                    return routes.make_response(
+                        data={"error": "DWG export failed: Revit reported the export did not complete"},
+                        status=500,
+                    )
+                expected_ext = ".dwg"
+
+            file_path = _newest_export(export_dir, safe_name, expected_ext, started)
+            if not file_path:
                 return routes.make_response(
                     data={
-                        "status": "success",
-                        "exported": {
-                            "view_name": actual_view_name,
-                            "format": fmt,
-                            "file_path": file_path,
-                            "file_size_kb": file_size_kb,
-                        },
-                        "message": "Exported '{}' to {} ({} KB)".format(
-                            actual_view_name, fmt.upper(), file_size_kb
-                        ),
-                    }
+                        "error": "Export finished but no {} file starting with '{}' was written to {}".format(
+                            expected_ext, safe_name, export_dir
+                        )
+                    },
+                    status=500,
                 )
 
-            except Exception as tx_error:
-                if t.HasStarted() and not t.HasEnded():
-                    t.RollBack()
-                raise tx_error
+            # Get file size
+            file_size_kb = 0
+            try:
+                file_size_kb = int(os.path.getsize(file_path) / 1024)
+            except Exception:
+                pass
+
+            result = {
+                "status": "success",
+                "exported": {
+                    "view_name": actual_view_name,
+                    "format": fmt,
+                    "file_path": file_path,
+                    "file_size_kb": file_size_kb,
+                },
+                "message": "Exported '{}' to {} ({} KB)".format(
+                    actual_view_name, fmt.upper(), file_size_kb
+                ),
+            }
+            if dpi_note:
+                result["note"] = dpi_note
+            return routes.make_response(data=result)
 
         except Exception as e:
             logger.error("Failed to export document: {}".format(str(e)))

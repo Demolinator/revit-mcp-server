@@ -1,37 +1,33 @@
 # -*- coding: utf-8 -*-
 """Tagging tools — tag elements with annotation symbols"""
 
-from .utils import Context, format_response
+from .schemas import Point2D, dump_one
+from .utils import ADDITIVE, Context, format_response
 
 
 def register_tag_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register tag tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def tag_elements(
         element_ids: list[int],
         view_name: str | None = None,
         tag_type_name: str | None = None,
         add_leader: bool = False,
         orientation: str = "horizontal",
-        offset: dict | None = None,
+        offset: Point2D | None = None,
         ctx: Context = None,
     ) -> str:
-        """Tag elements with annotation symbols in a view.
-
-        Places tags on the specified elements. Tags display element properties
-        like type name, mark, or room name/number. Works with walls, doors,
-        windows, rooms, and other taggable categories.
+        """Tag elements in a view.
 
         Args:
-            element_ids: List of element IDs to tag
-            view_name: View to place tags in (defaults to active view)
-            tag_type_name: Tag family type name (auto-detects appropriate tag if omitted)
-            add_leader: Show leader line from tag to element (default: false)
-            orientation: Tag orientation — "horizontal" or "vertical" (default: "horizontal")
-            offset: Tag offset from element center {"x": float, "y": float} in mm
-            ctx: MCP context for logging
+            element_ids: Elements to tag.
+            view_name: View (default: active).
+            tag_type_name: Tag type (default: matched to each category).
+            add_leader: Draw a leader line.
+            orientation: "horizontal" or "vertical".
+            offset: Tag offset from the element centre, mm.
         """
         data = {
             "element_ids": element_ids,
@@ -43,6 +39,6 @@ def register_tag_tools(mcp, revit_get, revit_post, revit_image=None):
         if tag_type_name is not None:
             data["tag_type_name"] = tag_type_name
         if offset is not None:
-            data["offset"] = offset
+            data["offset"] = dump_one(offset)
         response = await revit_post("/tag_elements/", data, ctx)
         return format_response(response)

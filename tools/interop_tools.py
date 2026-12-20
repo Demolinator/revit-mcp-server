@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """Interop tools — IFC export and external file linking"""
 
-from .utils import Context, format_response
+from .schemas import Point, dump_one
+from .utils import Context, DESTRUCTIVE, LONG_TIMEOUT, format_response
 
 
 def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
     """Register interop tools with the MCP server."""
     _ = revit_image  # Acknowledge unused parameter
 
-    @mcp.tool()
+    @mcp.tool(annotations=DESTRUCTIVE)
     async def export_ifc(
         file_path: str,
         ifc_version: str = "IFC2x3",
@@ -16,17 +17,13 @@ def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
         view_name: str | None = None,
         ctx: Context = None,
     ) -> str:
-        """Export the Revit model to IFC format.
-
-        Creates an IFC file at the specified path. Optionally filter by view
-        to export only visible elements. Supports IFC2x3 and IFC4.
+        """Export the model to IFC.
 
         Args:
-            file_path: Output file path (must end in .ifc)
-            ifc_version: "IFC2x3" (default) or "IFC4"
-            export_base_quantities: Include IFC base quantities (default: true)
-            view_name: Export only elements visible in this view (optional)
-            ctx: MCP context for logging
+            file_path: Full local path ending in .ifc.
+            ifc_version: "IFC2x3" or "IFC4".
+            export_base_quantities: Include base quantities.
+            view_name: Export only what this view shows.
         """
         data = {
             "file_path": file_path,
@@ -35,29 +32,25 @@ def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
         }
         if view_name is not None:
             data["view_name"] = view_name
-        response = await revit_post("/export_ifc/", data, ctx)
+        response = await revit_post("/export_ifc/", data, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)
 
-    @mcp.tool()
+    @mcp.tool(annotations=DESTRUCTIVE)
     async def link_file(
         file_path: str,
         mode: str = "link",
-        position: dict | None = None,
+        position: Point | None = None,
         ctx: Context = None,
     ) -> str:
-        """Link or import an external file into the Revit model.
-
-        Supports DWG, DXF, DGN (CAD files) and RVT (Revit links).
-        Linked files maintain a live connection; imported files are embedded.
+        """Link (live) or import (embedded) a DWG, DXF, DGN, SAT, SKP, 3DM or RVT file.
 
         Args:
-            file_path: Path to the file (DWG, DXF, DGN, or RVT)
-            mode: "link" (default, maintains connection) or "import" (embeds copy)
-            position: Optional placement offset {"x", "y", "z"} in mm
-            ctx: MCP context for logging
+            file_path: Full local path.
+            mode: "link" or "import".
+            position: Where to move it, mm.
         """
         data = {"file_path": file_path, "mode": mode}
         if position is not None:
-            data["position"] = position
-        response = await revit_post("/link_file/", data, ctx)
+            data["position"] = dump_one(position)
+        response = await revit_post("/link_file/", data, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

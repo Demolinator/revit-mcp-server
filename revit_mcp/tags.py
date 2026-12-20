@@ -4,8 +4,14 @@ Tags Module for Revit MCP
 Handles element tagging with annotation symbols
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import (
+    get_element_name,
+    get_element_id_value,
+    make_element_id,
+    suppress_warnings,
+    commit_transaction,
+)
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
@@ -13,6 +19,31 @@ import logging
 logger = logging.getLogger(__name__)
 
 MM_TO_FEET = 1.0 / 304.8
+
+
+def _find_view_by_name(doc, view_name):
+    """Non-template view called view_name. When several views share the name
+    (e.g. a floor plan and a ceiling plan of the same level) the FloorPlan wins."""
+    fallback = None
+    collector = DB.FilteredElementCollector(doc).OfClass(DB.View).WhereElementIsNotElementType()
+    for v in collector:
+        try:
+            if v.IsTemplate or get_element_name(v) != view_name:
+                continue
+        except Exception:
+            continue
+        if v.ViewType == DB.ViewType.FloorPlan:
+            return v
+        if fallback is None:
+            fallback = v
+    return fallback
+
+
+def _is_room(element):
+    try:
+        return get_element_id_value(element.Category.Id) == int(DB.BuiltInCategory.OST_Rooms)
+    except Exception:
+        return False
 
 
 def register_tag_routes(api):
@@ -40,16 +71,7 @@ def register_tag_routes(api):
             view_name = data.get("view_name")
             target_view = None
             if view_name:
-                views = (
-                    DB.FilteredElementCollector(doc)
-                    .OfClass(DB.View)
-                    .WhereElementIsNotElementType()
-                    .ToElements()
-                )
-                for v in views:
-                    if get_element_name(v) == view_name and not v.IsTemplate:
-                        target_view = v
-                        break
+                target_view = _find_view_by_name(doc, view_name)
                 if not target_view:
                     return routes.make_response(
                         data={"error": "View '{}' not found".format(view_name)},
@@ -105,6 +127,7 @@ def register_tag_routes(api):
                             for ts in tag_symbols:
                                 if get_element_name(ts) == tag_type_name:
                                     return ts
+                            return None   # named but not found: skipped, never swapped
                         # Return first available
                         if tag_symbols and tag_symbols.Count > 0:
                             return tag_symbols[0]
@@ -140,17 +163,20 @@ def register_tag_routes(api):
 
                     # Find tag type for this element's category
                     tag_type = find_tag_type_for_element(elem)
-                    if not tag_type:
+                    is_room = _is_room(elem)
+                    # Rooms use their default room tag type when none is loaded/matched.
+                    if not tag_type and not is_room:
                         skipped.append({
                             "element_id": eid,
-                            "reason": "No tag type found for category '{}'".format(
-                                get_element_name(elem.Category)
+                            "reason": ("Tag type '{}' not found for category '{}'" if tag_type_name
+                                       else "No tag type found for category '{1}'").format(
+                                tag_type_name, get_element_name(elem.Category)
                             ),
                         })
                         continue
 
                     # Ensure tag type is activated
-                    if not tag_type.IsActive:
+                    if tag_type and not tag_type.IsActive:
                         tag_type.Activate()
                         doc.Regenerate()
 
@@ -191,18 +217,32 @@ def register_tag_routes(api):
                         continue
 
                     try:
-                        # Use IndependentTag.Create (Revit 2024+)
-                        # 7-arg signature: doc, tagTypeId, viewId, ref, addLeader, orientation, point
-                        ref = DB.Reference(elem)
-                        tag = DB.IndependentTag.Create(
-                            doc,
-                            tag_type.Id,
-                            target_view.Id,
-                            ref,
-                            add_leader,
-                            tag_orientation,
-                            tag_point,
-                        )
+                        if is_room:
+                            # Rooms can't be tagged with IndependentTag.Create:
+                            # they need a RoomTag at a UV point in a plan view.
+                            tag = doc.Create.NewRoomTag(
+                                DB.LinkElementId(elem.Id),
+                                DB.UV(tag_point.X, tag_point.Y),
+                                target_view.Id,
+                            )
+                            if tag and tag_type:
+                                try:
+                                    tag.ChangeTypeId(tag_type.Id)
+                                except Exception:
+                                    pass
+                        else:
+                            # Use IndependentTag.Create (Revit 2024+)
+                            # 7-arg signature: doc, tagTypeId, viewId, ref, addLeader, orientation, point
+                            ref = DB.Reference(elem)
+                            tag = DB.IndependentTag.Create(
+                                doc,
+                                tag_type.Id,
+                                target_view.Id,
+                                ref,
+                                add_leader,
+                                tag_orientation,
+                                tag_point,
+                            )
 
                         if tag:
                             tagged_ids.append(get_element_id_value(tag))
@@ -217,7 +257,16 @@ def register_tag_routes(api):
                             "reason": "Tag failed: {}".format(str(tag_err)),
                         })
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
+
+                if not tagged_ids and skipped:
+                    return routes.make_response(data={
+                        "error": "No element was tagged: " + "; ".join(
+                            "{}: {}".format(s.get("element_id"), s.get("reason")) for s in skipped[:10]),
+                        "skipped": skipped,
+                    }, status=400)
 
                 return routes.make_response(
                     data={

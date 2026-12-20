@@ -5,14 +5,75 @@ Handles creation of line-based elements (walls, beams), surface-based
 elements (floors, roofs, ceilings), and levels.
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_transaction
+from pyrevit import routes, DB
 from System.Collections.Generic import List
 import json
+import math
 import traceback
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def _xyz(point):
+    """{"x", "y", "z"} in mm -> DB.XYZ in feet (z defaults to 0)."""
+    return DB.XYZ(
+        float(point.get("x", 0)) / 304.8,
+        float(point.get("y", 0)) / 304.8,
+        float(point.get("z", 0)) / 304.8,
+    )
+
+
+def _curve(start, end, mid=None):
+    """A straight line, or an arc through `mid` when one is given.
+
+    Points are DB.XYZ; `mid` is a {"x", "y", "z"} dict in mm or None. Arc.Create
+    raises for collinear points, which the caller reports per element.
+    """
+    if mid:
+        return DB.Arc.Create(start, end, _xyz(mid))
+    return DB.Line.CreateBound(start, end)
+
+
+def _segment_curves(boundary):
+    """Segment-format boundary (mm) -> list of Line/Arc curves in feet."""
+    return [_curve(_xyz(seg.get("p0", {})), _xyz(seg.get("p1", {})), seg.get("mid"))
+            for seg in boundary]
+
+
+def _boundary_curve_loops(boundary):
+    """Segment-format boundary (mm) -> List[CurveLoop] in feet."""
+    curve_loop = DB.CurveLoop()
+    for curve in _segment_curves(boundary):
+        curve_loop.Append(curve)
+    curve_loops = List[DB.CurveLoop]()
+    curve_loops.Add(curve_loop)
+    return curve_loops
+
+
+def _apply_roof_slope(roof, model_curves, boundary, slope):
+    """Pitch a footprint roof: every edge slopes at `slope` degrees unless its
+    segment says "defines_slope": false (a gable end). Returns an error or None.
+
+    FootPrintRoof.SlopeAngle takes the slope as rise/run (tangent), not degrees.
+    """
+    if slope is None:
+        return None
+    try:
+        slope = float(slope)
+    except (TypeError, ValueError):
+        return "slope must be a number of degrees"
+    if not 0 < slope < 89:
+        return "slope must be between 0 and 89 degrees"
+    rise_over_run = math.tan(math.radians(slope))
+    flags = [seg.get("defines_slope", True) is not False for seg in boundary]
+    for index, model_curve in enumerate(model_curves):
+        defines = flags[index] if index < len(flags) else True
+        roof.set_DefinesSlope(model_curve, defines)
+        if defines:
+            roof.set_SlopeAngle(model_curve, rise_over_run)
+    return None
 
 
 def register_building_routes(api):
@@ -125,7 +186,12 @@ def register_building_routes(api):
                             )
                             continue
 
-                        line = DB.Line.CreateBound(sp, ep)
+                        try:
+                            line = _curve(sp, ep, elem.get("mid_point"))
+                        except Exception as curve_err:
+                            errors.append("Element {}: invalid arc ({}); mid_point must not lie on "
+                                          "the line from start to end".format(idx, curve_err))
+                            continue
 
                         # Find level
                         level_name = elem.get("level_name")
@@ -245,7 +311,10 @@ def register_building_routes(api):
                         errors.append("Element {}: {}".format(idx, str(elem_err)))
                         continue
 
-                t.Commit()
+                # A rollback at commit means nothing in the batch was created
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
             except Exception as tx_err:
                 if t.HasStarted() and not t.HasEnded():
@@ -333,6 +402,15 @@ def register_building_routes(api):
                 except Exception:
                     continue
 
+            # Collect ceiling types
+            ceiling_type_map = {}
+            if hasattr(DB, "CeilingType"):
+                for ct in DB.FilteredElementCollector(doc).OfClass(DB.CeilingType).ToElements():
+                    try:
+                        ceiling_type_map[get_element_name(ct)] = ct
+                    except Exception:
+                        continue
+
             created = []
             errors = []
 
@@ -418,7 +496,54 @@ def register_building_routes(api):
                             sorted_levels = sorted(level_map.values(), key=lambda x: x.Elevation)
                             level = sorted_levels[0]
 
-                        if element_type == "floor" or element_type == "ceiling":
+                        if element_type == "ceiling":
+                            if not hasattr(DB.Ceiling, "Create"):
+                                errors.append(
+                                    "Element {}: Creating ceilings requires Revit 2022 or later (Ceiling.Create)".format(idx)
+                                )
+                                continue
+                            type_name = elem.get("type_name")
+                            ceiling_type = None
+                            if type_name:
+                                ceiling_type = ceiling_type_map.get(type_name)
+                                if not ceiling_type:
+                                    available = ", ".join(sorted(ceiling_type_map.keys())[:10])
+                                    errors.append(
+                                        "Element {}: Ceiling type '{}' not found. Available: {}".format(
+                                            idx, type_name, available
+                                        )
+                                    )
+                                    continue
+                            else:
+                                if ceiling_type_map:
+                                    ceiling_type = list(ceiling_type_map.values())[0]
+                                else:
+                                    errors.append(
+                                        "Element {}: No ceiling types available — load ceiling types".format(idx)
+                                    )
+                                    continue
+
+                            ceiling = DB.Ceiling.Create(
+                                doc, _boundary_curve_loops(boundary), ceiling_type.Id, level.Id
+                            )
+
+                            offset_mm = float(elem.get("offset", 0))
+                            if offset_mm != 0:
+                                offset_param = ceiling.get_Parameter(
+                                    DB.BuiltInParameter.CEILING_HEIGHTABOVELEVEL_PARAM
+                                )
+                                if offset_param and not offset_param.IsReadOnly:
+                                    offset_param.Set(offset_mm / 304.8)
+
+                            created.append({
+                                "id": get_element_id_value(ceiling),
+                                "name": elem.get("name", ""),
+                                "type": get_element_name(ceiling_type),
+                                "level": get_element_name(level),
+                                "element_type": "ceiling",
+                            })
+
+                        elif element_type == "floor":
                             type_name = elem.get("type_name")
                             floor_type = None
                             if type_name:
@@ -453,27 +578,9 @@ def register_building_routes(api):
                                     )
                                     continue
 
-                            # Build curve loop
-                            curve_loop = DB.CurveLoop()
-                            for seg in boundary:
-                                p0 = seg.get("p0", {})
-                                p1 = seg.get("p1", {})
-                                s = DB.XYZ(
-                                    float(p0.get("x", 0)) / 304.8,
-                                    float(p0.get("y", 0)) / 304.8,
-                                    float(p0.get("z", 0)) / 304.8,
-                                )
-                                e = DB.XYZ(
-                                    float(p1.get("x", 0)) / 304.8,
-                                    float(p1.get("y", 0)) / 304.8,
-                                    float(p1.get("z", 0)) / 304.8,
-                                )
-                                curve_loop.Append(DB.Line.CreateBound(s, e))
-
-                            curve_loops = List[DB.CurveLoop]()
-                            curve_loops.Add(curve_loop)
-
-                            floor = DB.Floor.Create(doc, curve_loops, floor_type.Id, level.Id)
+                            floor = DB.Floor.Create(
+                                doc, _boundary_curve_loops(boundary), floor_type.Id, level.Id
+                            )
 
                             # Apply offset if specified
                             offset_mm = float(elem.get("offset", 0))
@@ -489,7 +596,7 @@ def register_building_routes(api):
                                 "name": elem.get("name", ""),
                                 "type": get_element_name(floor_type),
                                 "level": get_element_name(level),
-                                "element_type": element_type,
+                                "element_type": "floor",
                             })
 
                         elif element_type == "roof":
@@ -516,26 +623,24 @@ def register_building_routes(api):
 
                             # Build CurveArray for legacy NewFootPrintRoof API
                             curve_array = DB.CurveArray()
-                            for seg in boundary:
-                                p0 = seg.get("p0", {})
-                                p1 = seg.get("p1", {})
-                                s = DB.XYZ(
-                                    float(p0.get("x", 0)) / 304.8,
-                                    float(p0.get("y", 0)) / 304.8,
-                                    float(p0.get("z", 0)) / 304.8,
-                                )
-                                e = DB.XYZ(
-                                    float(p1.get("x", 0)) / 304.8,
-                                    float(p1.get("y", 0)) / 304.8,
-                                    float(p1.get("z", 0)) / 304.8,
-                                )
-                                curve_array.Append(DB.Line.CreateBound(s, e))
+                            for curve in _segment_curves(boundary):
+                                curve_array.Append(curve)
 
                             import clr
                             model_curves = clr.Reference[DB.ModelCurveArray]()
                             roof = doc.Create.NewFootPrintRoof(
                                 curve_array, level, roof_type, model_curves
                             )
+                            slope_error = _apply_roof_slope(roof, model_curves.Value, boundary,
+                                                            elem.get("slope"))
+                            if slope_error:
+                                errors.append("Element {}: {}".format(idx, slope_error))
+                            roof_offset = float(elem.get("offset", 0))
+                            if roof_offset:
+                                offset_param = roof.get_Parameter(
+                                    DB.BuiltInParameter.ROOF_LEVEL_OFFSET_PARAM)
+                                if offset_param and not offset_param.IsReadOnly:
+                                    offset_param.Set(roof_offset / 304.8)
 
                             created.append({
                                 "id": get_element_id_value(roof),
@@ -549,7 +654,10 @@ def register_building_routes(api):
                         errors.append("Element {}: {}".format(idx, str(elem_err)))
                         continue
 
-                t.Commit()
+                # A rollback at commit means nothing in the batch was created
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
             except Exception as tx_err:
                 if t.HasStarted() and not t.HasEnded():
@@ -631,7 +739,10 @@ def register_building_routes(api):
                         errors.append("Level {}: {}".format(idx, str(lv_err)))
                         continue
 
-                t.Commit()
+                # A rollback at commit means nothing in the batch was created
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
             except Exception as tx_err:
                 if t.HasStarted() and not t.HasEnded():

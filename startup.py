@@ -8,12 +8,30 @@ from pyrevit import routes
 import importlib
 import logging
 
+import binascii
+import os
+
 import revit_mcp
+from revit_mcp.auth import GuardedAPI, load_or_create_token
 
 logger = logging.getLogger(__name__)
 
-# Initialize the main API
-api = routes.API("revit_mcp")
+
+def _load_token():
+    """Load the shared token; on failure use an unguessable one (fail closed)."""
+    try:
+        return load_or_create_token(), None
+    except Exception as exc:
+        logger.error("Could not load or create the revit-mcp token: %s", exc)
+        return (binascii.hexlify(os.urandom(32)).decode("ascii"),
+                {"module": "auth", "error": "token unavailable: {}".format(exc)})
+
+
+TOKEN, TOKEN_FAILURE = _load_token()
+
+# Initialize the main API. Every route except /status/ requires the shared
+# token (see revit_mcp/auth.py).
+api = GuardedAPI(routes.API("revit_mcp"), TOKEN, routes.make_response)
 
 # Route modules, in registration order
 MODULES = (
@@ -82,7 +100,10 @@ def register_modules(api, modules=MODULES, load_module=_load_module):
 
 def register_routes():
     """Register all MCP route modules"""
-    revit_mcp.REGISTRATION_FAILURES[:] = register_modules(api)
+    failures = register_modules(api)
+    if TOKEN_FAILURE:
+        failures.append(TOKEN_FAILURE)
+    revit_mcp.REGISTRATION_FAILURES[:] = failures
 
 
 # Register all routes when the extension loads

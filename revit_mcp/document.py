@@ -7,7 +7,8 @@ Note: Save / SaveAs must NOT run inside a Transaction — these handlers
 deliberately do not open one.
 """
 
-from pyrevit import routes, revit, DB
+from pyrevit import routes, DB
+from revit_mcp.paths import check_path
 import json
 import os
 import logging
@@ -42,15 +43,10 @@ def register_document_routes(api):
                 data = json.loads(request.data) if isinstance(request.data, str) else request.data
 
             file_path = data.get("file_path")
-            overwrite = bool(data.get("overwrite", True))
+            overwrite = bool(data.get("overwrite", False))
 
             # A document started from a template (or never saved) has no real
             # path on disk yet, so it must be SaveAs'd to an explicit location.
-            is_new = True
-            try:
-                is_new = doc.IsModelInPlace if hasattr(doc, "IsModelInPlace") else False
-            except Exception:
-                pass
             path_on_disk = ""
             try:
                 path_on_disk = doc.PathName or ""
@@ -58,6 +54,16 @@ def register_document_routes(api):
                 path_on_disk = ""
 
             if file_path:
+                file_path, path_error = check_path(
+                    file_path, extensions=(".rvt", ".rfa", ".rte", ".rft"))
+                if path_error:
+                    return routes.make_response(data={"error": path_error}, status=400)
+                if os.path.exists(file_path) and not overwrite:
+                    return routes.make_response(data={
+                        "error": "A file already exists at {}. Pass overwrite=true only if "
+                                 "the user confirmed replacing it.".format(file_path)
+                    }, status=409)
+
                 # Ensure parent directory exists
                 try:
                     parent = os.path.dirname(file_path)

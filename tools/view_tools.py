@@ -6,14 +6,14 @@ from urllib.parse import quote
 
 from mcp.server.fastmcp import Image
 
-from .utils import Context, format_response
+from .utils import Context, READ_ONLY, ToolError, format_response
 
 
 def register_view_tools(mcp, revit_get, revit_post, revit_image):
     """Register view listing, inspection, and image export tools."""
     del revit_post  # not needed by these tools
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def get_revit_view(view_name: str, ctx: Context = None) -> Union[Image, str]:
         """Render a Revit view to a PNG image so you can see it.
 
@@ -21,14 +21,17 @@ def register_view_tools(mcp, revit_get, revit_post, revit_image):
             view_name: Exact view name as returned by list_revit_views,
                 e.g. "Level 1" or "{3D}".
         """
-        return await revit_image("/get_view/" + quote(view_name, safe=""), ctx)
+        result = await revit_image("/get_view/" + quote(view_name, safe=""), ctx)
+        if isinstance(result, str):  # the client returns errors as text
+            raise ToolError(result)
+        return result
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def list_revit_views(ctx: Context = None) -> str:
         """List the views that can be exported as images, grouped by view type."""
         return format_response(await revit_get("/list_views/", ctx))
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def get_current_view_info(ctx: Context = None) -> str:
         """Describe the view currently open in Revit.
 
@@ -37,10 +40,22 @@ def register_view_tools(mcp, revit_get, revit_post, revit_image):
         """
         return format_response(await revit_get("/current_view_info/", ctx))
 
-    @mcp.tool()
-    async def get_current_view_elements(ctx: Context = None) -> str:
-        """List the elements visible in the current view, with IDs and categories.
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_current_view_elements(
+        category: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
+        ctx: Context = None,
+    ) -> str:
+        """List elements visible in the active view, paged, with ids, categories and
+        locations in mm. The reply gives total, truncated and the next offset.
 
-        Use the returned element IDs with editing, tagging, or property tools.
+        Args:
+            category: Only this category, e.g. "Walls".
+            limit: Page size (default 200).
+            offset: First element to return.
         """
-        return format_response(await revit_get("/current_view_elements/", ctx))
+        params = {"limit": limit, "offset": offset}
+        if category:
+            params["category"] = category
+        return format_response(await revit_get("/current_view_elements/", ctx, params=params))

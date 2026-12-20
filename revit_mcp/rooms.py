@@ -4,9 +4,8 @@ Rooms Module for Revit MCP
 Handles room creation and room separation lines
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
-from pyrevit import routes, revit, DB
-from System.Collections.Generic import List
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_transaction
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
@@ -59,35 +58,40 @@ def register_room_routes(api):
                     status=404,
                 )
 
-            # Get the phase — rooms require a phase
-            phases = doc.Phases
-            if not phases or phases.Size == 0:
+            # A room needs a point inside an enclosed area; without one Revit
+            # would create an unplaced (unbounded, zero-area) room.
+            location = data.get("location")
+            if not location:
                 return routes.make_response(
-                    data={"error": "No phases found in the project"},
-                    status=500,
+                    data={"error": "location is required ({x, y} in mm inside an enclosed area)"},
+                    status=400,
                 )
-            phase = phases.get_Item(phases.Size - 1)
 
             t = DB.Transaction(doc, "Create Room via MCP")
             t.Start()
             suppress_warnings(t)
 
             try:
-                location = data.get("location")
-                if location:
-                    x = float(location.get("x", 0)) * MM_TO_FEET
-                    y = float(location.get("y", 0)) * MM_TO_FEET
-                    point = DB.UV(x, y)
-                    room = doc.Create.NewRoom(target_level, point)
-                else:
-                    # Create unplaced room first, then Revit associates it
-                    room = doc.Create.NewRoom(phase)
+                x = float(location.get("x", 0)) * MM_TO_FEET
+                y = float(location.get("y", 0)) * MM_TO_FEET
+                point = DB.UV(x, y)
+                room = doc.Create.NewRoom(target_level, point)
 
                 if not room:
                     t.RollBack()
                     return routes.make_response(
                         data={"error": "Failed to create room — no enclosed area found at the specified location. Add walls or room separation lines first."},
                         status=500,
+                    )
+
+                # A room placed outside any enclosed area is "not enclosed" (area 0)
+                doc.Regenerate()
+                if room.Area <= 0:
+                    t.RollBack()
+                    return routes.make_response(
+                        data={"error": "Point ({}, {}) mm on level '{}' is not inside an enclosed area — the room would be unbounded. Add walls or room separation lines around it, or pick a point inside an existing enclosure.".format(
+                            location.get("x", 0), location.get("y", 0), level_name)},
+                        status=400,
                     )
 
                 # Set name and number if provided
@@ -103,7 +107,9 @@ def register_room_routes(api):
                     if number_param and not number_param.IsReadOnly:
                         number_param.Set(room_number)
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 # Get area after commit
                 area = 0.0
@@ -177,6 +183,27 @@ def register_room_routes(api):
             view_name = data.get("view_name")
             level_name = data.get("level_name")
 
+            target_level = None
+            if level_name:
+                levels = (
+                    DB.FilteredElementCollector(doc)
+                    .OfCategory(DB.BuiltInCategory.OST_Levels)
+                    .WhereElementIsNotElementType()
+                    .ToElements()
+                )
+                for lv in levels:
+                    if get_element_name(lv) == level_name:
+                        target_level = lv
+                        break
+                if not target_level:
+                    return routes.make_response(
+                        data={
+                            "error": "Level '{}' not found".format(level_name),
+                            "available_levels": [get_element_name(lv) for lv in levels],
+                        },
+                        status=404,
+                    )
+
             target_view = None
             if view_name:
                 views = (
@@ -194,6 +221,30 @@ def register_room_routes(api):
                         data={"error": "View '{}' not found".format(view_name)},
                         status=404,
                     )
+            elif target_level:
+                # Use a plan view of the requested level (floor plans first)
+                level_id_value = get_element_id_value(target_level)
+                candidates = []
+                for v in (
+                    DB.FilteredElementCollector(doc)
+                    .OfClass(DB.ViewPlan)
+                    .WhereElementIsNotElementType()
+                    .ToElements()
+                ):
+                    try:
+                        if v.IsTemplate or not v.GenLevel:
+                            continue
+                        if get_element_id_value(v.GenLevel.Id) == level_id_value:
+                            candidates.append(v)
+                    except Exception:
+                        continue
+                if not candidates:
+                    return routes.make_response(
+                        data={"error": "No plan view found for level '{}' — create a floor plan for it or pass view_name".format(level_name)},
+                        status=404,
+                    )
+                candidates.sort(key=lambda v: 0 if v.ViewType == DB.ViewType.FloorPlan else 1)
+                target_view = candidates[0]
             else:
                 # Use active view if it's a plan view
                 active_view = doc.ActiveView
@@ -206,20 +257,6 @@ def register_room_routes(api):
                         data={"error": "Active view is not a plan view — specify a view_name or switch to a plan view"},
                         status=400,
                     )
-
-            # Find sketch plane from level
-            sketch_plane = None
-            if level_name:
-                levels = (
-                    DB.FilteredElementCollector(doc)
-                    .OfCategory(DB.BuiltInCategory.OST_Levels)
-                    .WhereElementIsNotElementType()
-                    .ToElements()
-                )
-                for lv in levels:
-                    if get_element_name(lv) == level_name:
-                        sketch_plane = lv
-                        break
 
             t = DB.Transaction(doc, "Create Room Separation Lines via MCP")
             t.Start()
@@ -253,7 +290,6 @@ def register_room_routes(api):
                     # Create a sketch plane from the view's level
                     level_id = target_view.GenLevel.Id if target_view.GenLevel else None
                     if level_id:
-                        level_elem = doc.GetElement(level_id)
                         sp_plane = DB.SketchPlane.Create(doc, level_id)
 
                 separator = doc.Create.NewRoomBoundaryLines(
@@ -264,7 +300,9 @@ def register_room_routes(api):
                     for elem in separator:
                         created_ids.append(get_element_id_value(elem))
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 return routes.make_response(
                     data={

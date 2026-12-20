@@ -4,8 +4,8 @@ Detail Module for Revit MCP
 Handles detail line creation for view-specific annotation
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_transaction
+from pyrevit import routes, DB
 import json
 import traceback
 import logging
@@ -13,6 +13,24 @@ import logging
 logger = logging.getLogger(__name__)
 
 MM_TO_FEET = 1.0 / 304.8
+
+
+def _find_view_by_name(doc, view_name):
+    """Non-template view called view_name. When several views share the name
+    (e.g. a floor plan and a ceiling plan of the same level) the FloorPlan wins."""
+    fallback = None
+    collector = DB.FilteredElementCollector(doc).OfClass(DB.View).WhereElementIsNotElementType()
+    for v in collector:
+        try:
+            if v.IsTemplate or get_element_name(v) != view_name:
+                continue
+        except Exception:
+            continue
+        if v.ViewType == DB.ViewType.FloorPlan:
+            return v
+        if fallback is None:
+            fallback = v
+    return fallback
 
 
 def register_detail_routes(api):
@@ -41,16 +59,7 @@ def register_detail_routes(api):
             view_name = data.get("view_name")
             target_view = None
             if view_name:
-                views = (
-                    DB.FilteredElementCollector(doc)
-                    .OfClass(DB.View)
-                    .WhereElementIsNotElementType()
-                    .ToElements()
-                )
-                for v in views:
-                    if get_element_name(v) == view_name and not v.IsTemplate:
-                        target_view = v
-                        break
+                target_view = _find_view_by_name(doc, view_name)
                 if not target_view:
                     return routes.make_response(
                         data={"error": "View '{}' not found".format(view_name)},
@@ -71,7 +80,7 @@ def register_detail_routes(api):
                 if vt not in allowed_types:
                     return routes.make_response(
                         data={"error": "Cannot create detail line — the specified view is not a plan or detail view."},
-                        status=500,
+                        status=400,
                     )
             except Exception:
                 pass
@@ -108,7 +117,6 @@ def register_detail_routes(api):
                 if line_style:
                     try:
                         # Find the line style
-                        line_styles = detail_curve.GetLineStyleIds()
                         cat = doc.Settings.Categories
                         line_cat = None
                         try:
@@ -116,17 +124,26 @@ def register_detail_routes(api):
                         except Exception:
                             pass
 
+                        styles = []
                         if line_cat:
                             for sub_cat in line_cat.SubCategories:
+                                styles.append(get_element_name(sub_cat))
                                 if get_element_name(sub_cat) == line_style:
                                     # Get the GraphicsStyle for this category
                                     gs_id = sub_cat.GetGraphicsStyle(DB.GraphicsStyleType.Projection).Id
                                     detail_curve.LineStyle = doc.GetElement(gs_id)
                                     break
+                            else:
+                                t.RollBack()
+                                return routes.make_response(data={
+                                    "error": "Line style '{}' not found. Available: {}".format(
+                                        line_style, ", ".join(sorted(styles)))}, status=404)
                     except Exception as style_err:
                         logger.debug("Could not set line style: {}".format(str(style_err)))
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
 
                 actual_view_name = get_element_name(target_view)
 

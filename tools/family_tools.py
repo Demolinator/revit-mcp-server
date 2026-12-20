@@ -1,15 +1,21 @@
 # -*- coding: utf-8 -*-
 """Family discovery, loading, and placement tools."""
 
-from typing import Any, Dict
+from typing import Annotated, Any, Dict
 
-from .utils import Context, format_response
+from pydantic import Field
+
+from .schemas import Placement
+from .utils import ADDITIVE, Context, DESTRUCTIVE, LONG_TIMEOUT, READ_ONLY, format_response, post_batch
+
+MAX_BATCH = 500
+
 
 
 def register_family_tools(mcp, revit_get, revit_post):
-    """Register place_family, list_families, list_family_categories, load_family."""
+    """Register place_family(ies), list_families, list_family_categories, load_family."""
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
     async def place_family(
         family_name: str,
         type_name: str | None = None,
@@ -21,23 +27,19 @@ def register_family_tools(mcp, revit_get, revit_post):
         properties: Dict[str, Any] | None = None,
         ctx: Context = None,
     ) -> str:
-        """Place one instance of a loaded family (furniture, equipment, doors, windows...).
-
-        Coordinates are in millimeters. Doors and windows are hosted on the
-        wall nearest the point, so create walls first. Use list_families to
-        find valid names, or load_family to bring in a new .rfa.
+        """Place one family instance (mm). For several, use place_families.
+        Doors and windows are hosted on the nearest wall (within 1 m), so create
+        walls first. list_families gives valid names; load_family adds an .rfa.
 
         Args:
-            family_name: Family name, e.g. "Desk".
-            type_name: Type within the family, e.g. "1525 x 762mm". Uses the
-                first type when omitted.
-            x: X coordinate in mm.
-            y: Y coordinate in mm.
-            z: Z offset in mm.
-            rotation: Rotation about the vertical axis, in degrees.
-            level_name: Level to place on, e.g. "Level 1".
-            properties: Instance parameters to set afterwards, e.g.
-                {"Comments": "AI placed"}.
+            family_name: e.g. "Desk".
+            type_name: Type in the family (default: first type).
+            x: X in mm.
+            y: Y in mm.
+            z: Height above the level in mm.
+            rotation: Degrees about the vertical axis.
+            level_name: Level to place on.
+            properties: Instance parameters to set, e.g. {"Comments": "AI placed"}.
         """
         payload = {
             "family_name": family_name,
@@ -49,7 +51,27 @@ def register_family_tools(mcp, revit_get, revit_post):
         }
         return format_response(await revit_post("/place_family/", payload, ctx))
 
-    @mcp.tool()
+    @mcp.tool(annotations=ADDITIVE)
+    async def place_families(
+        instances: Annotated[list[Placement], Field(min_length=1, max_length=MAX_BATCH)],
+        ctx: Context = None,
+    ) -> str:
+        """Place up to 500 family instances in one call (mm): colonnades, window
+        rows, furniture, equipment. Each is placed separately; failures are listed
+        without stopping the rest. Doors and windows host on the nearest wall.
+        """
+        items = [(item.family_name, {
+            "family_name": item.family_name,
+            "type_name": item.type_name,
+            "location": {"x": item.x, "y": item.y, "z": item.z},
+            "rotation": item.rotation,
+            "level_name": item.level_name,
+            "properties": item.properties or {},
+        }) for item in instances]
+        return await post_batch(revit_post, "/place_family/", items, ctx, "placements",
+                                ("element_id", "host_wall"))
+
+    @mcp.tool(annotations=READ_ONLY)
     async def list_families(
         contains: str | None = None, limit: int = 50, ctx: Context = None
     ) -> str:
@@ -66,24 +88,17 @@ def register_family_tools(mcp, revit_get, revit_post):
             query["limit"] = str(limit)
         return format_response(await revit_get("/list_families/", ctx, params=query))
 
-    @mcp.tool()
+    @mcp.tool(annotations=READ_ONLY)
     async def list_family_categories(ctx: Context = None) -> str:
         """List the categories that have loadable families in this model, with counts."""
         return format_response(await revit_get("/list_family_categories/", ctx))
 
-    @mcp.tool()
+    @mcp.tool(annotations=DESTRUCTIVE)
     async def load_family(file_path: str, ctx: Context = None) -> str:
-        """Load a Revit family (.rfa file) from disk into the active document.
-
-        Use this when a needed family (furniture, doors, windows, equipment) is
-        not already loaded in the project — load it first, then place_family can
-        place its types. The file_path must be a full path to a .rfa file
-        accessible to the machine running Revit.
+        """Load an .rfa family file into the document, so place_family can use it.
 
         Args:
-            file_path: Full path to the .rfa family file, e.g.
-                "C:\\ProgramData\\Autodesk\\RVT 2027\\Libraries\\English\\Furniture\\Chair.rfa"
-            ctx: MCP context for logging
+            file_path: Full local path to the .rfa file.
         """
-        response = await revit_post("/load_family/", {"file_path": file_path}, ctx)
+        response = await revit_post("/load_family/", {"file_path": file_path}, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

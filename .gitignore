@@ -13,3 +13,6 @@ dist/
 
 # Personal notes
 *TODO.md
+
+# Revit simulator output (token, saved models, reports)
+sim/.state/

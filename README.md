@@ -1,6 +1,6 @@
 # Revit MCP Server
 
-MCP server for Autodesk Revit 2024/2025/2026/2027 via pyRevit — 48 tools for building design, editing, analysis, clash detection, MEP, interop, documentation, and model persistence.
+MCP server for Autodesk Revit 2024/2025/2026/2027 via pyRevit — 50 tools for building design, editing, analysis, clash detection, MEP, interop, documentation, and model persistence.
 
 Works with any MCP client: Claude Desktop, Claude Code, Cursor, Windsurf, Copilot, or any other MCP-compatible application.
 
@@ -103,10 +103,15 @@ Set these environment variables (or the `env` block of your MCP client config) t
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `REVIT_HOST` | `localhost` | Machine running Revit + pyRevit Routes |
+| `REVIT_HOST` | `127.0.0.1` | Machine running Revit + pyRevit Routes. Use an IP address: on Windows, `localhost` adds about 2 s to every call (IPv6 is tried first) |
 | `REVIT_PORT` | `48884` | pyRevit Routes port |
 | `MCP_HOST` | `127.0.0.1` | Bind address for `--http` / `--sse` / `--combined` |
 | `MCP_PORT` | `8000` | Port for `--http` / `--sse` / `--combined` |
+| `REVIT_MCP_TOKEN` | *(read from file)* | Shared secret for the Revit routes. By default both sides use `%APPDATA%\revit-mcp\token`, which the extension creates on first load. Set this only when Revit runs on another machine (copy the value from that machine's token file). |
+| `REVIT_MCP_ALLOW_CODE` | *(off)* | Set to `1` to enable `execute_revit_code` |
+| `REVIT_MCP_ALLOWED_DIRS` | *(any local folder)* | `;`-separated folders that save / export / link / load-family may use. Set it as a Windows user environment variable so Revit sees it. |
+| `MCP_AUTH_TOKEN` | *(none)* | Bearer token the HTTP transports require. Mandatory when `MCP_HOST` is not loopback or `MCP_ALLOWED_HOSTS` is set. |
+| `MCP_ALLOWED_HOSTS` | *(loopback only)* | Extra `Host` names the HTTP transports accept, e.g. a tunnel's domain |
 
 Keep `MCP_HOST` on `127.0.0.1` unless you understand the risks in [SECURITY.md](SECURITY.md).
 
@@ -116,21 +121,23 @@ Keep `MCP_HOST` on `127.0.0.1` unless you understand the risks in [SECURITY.md](
 uv run mcp dev main.py       # opens the MCP Inspector at http://127.0.0.1:6274
 ```
 
-## Supported Tools (48)
+## Supported Tools (50)
 
-### Create (15)
+### Create (16)
 
 | Tool | Description |
 |------|-------------|
 | `create_level` | Create new levels with elevations |
-| `create_line_based_element` | Create walls, beams, and other line-based elements |
-| `create_surface_based_element` | Create floors, roofs, and surface elements |
+| `create_line_based_element` | Create walls and beams, straight or curved (`mid_point` makes an arc) |
+| `create_surface_based_element` | Create floors, roofs and ceilings; arc edges, pitched/hip/gable roofs and spires via `slope` |
 | `place_family` | Place a family instance at specified location |
+| `place_families` | Place up to 500 instances in one call (colonnades, window rows, furniture) |
 | `create_grid` | Create column grid lines |
 | `create_structural_framing` | Create structural beams and framing |
 | `create_sheet` | Create new drawing sheets |
 | `create_schedule` | Create schedules with custom fields |
 | `create_room` | Create rooms at specified levels |
+| `create_rooms` | Create up to 500 rooms in one call; failures are listed, the rest still go in |
 | `create_room_separation` | Create room separation boundary lines |
 | `create_duct` | Create ducts between two points (MEP) |
 | `create_pipe` | Create pipes between two points (MEP) |
@@ -199,7 +206,21 @@ uv run mcp dev main.py       # opens the MCP Inspector at http://127.0.0.1:6274
 
 | Tool | Description |
 |------|-------------|
-| `execute_revit_code` | Execute IronPython code in Revit context |
+| `execute_revit_code` | Execute IronPython code in Revit context (off unless `REVIT_MCP_ALLOW_CODE=1`) |
+
+### Resources and prompts
+
+The server also tells clients its conventions when they connect (units, build
+order, curves and roofs, error handling), and offers:
+
+| Kind | Name | What it gives |
+|------|------|---------------|
+| Resource | `revit://model/info` | Project info, levels, element counts, rooms, warnings |
+| Resource | `revit://levels` | Levels and elevations (mm) |
+| Resource | `revit://families` | Loaded family types |
+| Resource | `revit://views` | Views that can be rendered or exported |
+| Prompt | `design-building` | Step-by-step modelling plan from a short brief |
+| Prompt | `audit-model` | Read-only review: warnings, rooms, clashes |
 
 ## Architecture
 
@@ -219,7 +240,7 @@ This server supports Revit 2024, 2025, 2026, and 2027 through centralized helper
 
 No configuration needed — version detection is automatic via try/except at runtime.
 
-> **Revit 2027 note:** Revit 2027 runs on **.NET 10** (vs .NET 8 in 2025/2026). This MCP server is pyRevit-based, so .NET compatibility is handled by pyRevit itself — ensure you run a **pyRevit build with Revit 2027 support**. None of the 48 tools use APIs removed in 2027 (AXM/FormIt import, `Mechanical.Zone` members, legacy rebar creation, or the dropped `EnergyDataSettings` properties).
+> **Revit 2027 note:** Revit 2027 runs on **.NET 10** (vs .NET 8 in 2025/2026). This MCP server is pyRevit-based, so .NET compatibility is handled by pyRevit itself — ensure you run a **pyRevit build with Revit 2027 support**. None of the 50 tools use APIs removed in 2027 (AXM/FormIt import, `Mechanical.Zone` members, legacy rebar creation, or the dropped `EnergyDataSettings` properties).
 
 ## Unit Handling
 

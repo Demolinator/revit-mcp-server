@@ -332,6 +332,19 @@ These files run inside Revit and **cannot use Python 3 syntax**:
   `suppress_warnings(t)` right after `t.Start()`. Otherwise a routine Revit
   warning opens a modal dialog and **hangs the Routes server**. Roll back on
   exceptions.
+- **Commit with `commit_transaction(t)`**, never bare `t.Commit()`. When an
+  error-level failure occurs, Revit rolls the transaction back *at commit time
+  without raising*; `commit_transaction` returns the reason, and the route must
+  return it as an error instead of reporting elements that no longer exist.
+- **Set parameters with `set_parameter_value(param, value)`**. It converts
+  numbers from tool units (length mm, area m², volume m³, angle degrees) to
+  Revit's internal units; `param.Set(float(v))` would write feet.
+- **Never fall back silently** to another type, level or view when a name
+  doesn't match: return 404 with the available names.
+- **Return mm / m²** in responses, with the unit in the key (`elevation_mm`,
+  `area_m2`), never raw internal feet.
+- **Page big results** (`limit`/`offset`, `total`, `truncated`). Query
+  parameters reach the handler as keyword arguments of the same name.
 - **Don't open a transaction** around `doc.Save()` / `doc.SaveAs()`, exports,
   or pure reads.
 - **Version differences:** prefer feature detection (`hasattr`, `try/except`)
@@ -354,6 +367,30 @@ retry.
 
 - Keep tools **thin**: validate/shape arguments, call `revit_get` / `revit_post`,
   return `format_response(...)`. Revit logic belongs in the route.
+- `format_response` **raises `ToolError` on failure**, so the client gets
+  `isError: true`. Don't return `"Error: ..."` strings yourself: raise
+  `ToolError`.
+- **Annotate every tool** with one of `READ_ONLY`, `ADDITIVE`, `MODIFYING` or
+  `DESTRUCTIVE` from `tools/utils.py` (a test enforces this). Pass
+  `timeout=LONG_TIMEOUT` for slow routes (exports, clash checks, saves).
+- **Type structured arguments** with the pydantic models in `tools/schemas.py`
+  (points in mm, `Literal[...]` for allowed values) instead of `dict` /
+  `list[dict]`.
+- **Batch, don't loop in the AI.** If a tool is naturally called many times in
+  a row (placing families), accept a list and report partial failures, as
+  `place_families` and `create_rooms` do (`tools.utils.post_batch`). Every
+  round trip costs the AI client time and tokens.
+- **Every tool definition is sent with every request.** Keep docstrings short:
+  one line of what it does, then only what the schema can't say (units, order,
+  side effects). Don't repeat typed fields in an `Args:` list; give a model
+  field a `description` only when its name isn't enough. Schemas are compacted
+  at registration (no titles, `["T", "null"]` optionals), and
+  `test_tool_schemas_are_compact` holds the whole list under 40,000 characters
+  (about 9,000 tokens).
+- Results drop `None` and `""` values and use minimal JSON separators, so
+  return what the AI needs and nothing more.
+- Keep `tools/context_tools.py::INSTRUCTIONS` in step when you add a
+  capability the AI should know about up front (units, order, geometry).
 - Use `revit_post` for anything that changes the model; `revit_get` for reads.
 - Match the existing `register_<x>_tools(mcp, revit_get, revit_post, revit_image=None)` signature.
 - Write optional arguments as `T | None = None`, not `T = None`. The second form

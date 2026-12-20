@@ -1,80 +1,80 @@
 {
  "ai_element_filter": {
+  "$defs": {
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "bounding_box_max": {
     "anyOf": [
      {
-      "additionalProperties": true,
-      "type": "object"
+      "$ref": "#/$defs/Point"
      },
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Bounding Box Max"
+    ]
    },
    "bounding_box_min": {
     "anyOf": [
      {
-      "additionalProperties": true,
-      "type": "object"
+      "$ref": "#/$defs/Point"
      },
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Bounding Box Min"
+    ]
    },
    "category": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Category"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "max_elements": {
     "default": 50,
-    "title": "Max Elements",
     "type": "integer"
    },
    "type_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Type Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "visible_in_view": {
     "default": false,
-    "title": "Visible In View",
     "type": "boolean"
    }
   },
-  "title": "ai_element_filterArguments",
   "type": "object"
  },
  "analyze_model_statistics": {
   "properties": {},
-  "title": "analyze_model_statisticsArguments",
   "type": "object"
  },
  "check_clashes": {
   "properties": {
    "max_clashes": {
     "default": 200,
-    "title": "Max Clashes",
     "type": "integer"
    },
    "set_a_categories": {
@@ -88,9 +88,7 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Set A Categories"
+    ]
    },
    "set_b_categories": {
     "anyOf": [
@@ -103,31 +101,25 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Set B Categories"
+    ]
    }
   },
-  "title": "check_clashesArguments",
   "type": "object"
  },
  "clear_colors": {
   "properties": {
    "category_name": {
-    "title": "Category Name",
     "type": "string"
    }
   },
   "required": [
    "category_name"
   ],
-  "title": "clear_colorsArguments",
   "type": "object"
  },
  "color_splash": {
   "properties": {
    "category_name": {
-    "title": "Category Name",
     "type": "string"
    },
    "custom_colors": {
@@ -141,17 +133,13 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Custom Colors"
+    ]
    },
    "parameter_name": {
-    "title": "Parameter Name",
     "type": "string"
    },
    "use_gradient": {
     "default": false,
-    "title": "Use Gradient",
     "type": "boolean"
    }
   },
@@ -159,215 +147,360 @@
    "category_name",
    "parameter_name"
   ],
-  "title": "color_splashArguments",
   "type": "object"
  },
  "create_detail_line": {
+  "$defs": {
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "end_point": {
-    "additionalProperties": true,
-    "title": "End Point",
-    "type": "object"
+    "$ref": "#/$defs/Point"
    },
    "line_style": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Line Style"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "start_point": {
-    "additionalProperties": true,
-    "title": "Start Point",
-    "type": "object"
+    "$ref": "#/$defs/Point"
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "start_point",
    "end_point"
   ],
-  "title": "create_detail_lineArguments",
   "type": "object"
  },
  "create_dimensions": {
   "properties": {
    "dimension_type": {
     "default": "linear",
-    "title": "Dimension Type",
+    "enum": [
+     "linear",
+     "aligned"
+    ],
     "type": "string"
    },
    "element_ids": {
     "items": {
      "type": "integer"
     },
-    "title": "Element Ids",
     "type": "array"
    }
   },
   "required": [
    "element_ids"
   ],
-  "title": "create_dimensionsArguments",
   "type": "object"
  },
  "create_duct": {
+  "$defs": {
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "diameter": {
-    "anyOf": [
-     {
-      "type": "number"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Diameter"
+    "type": [
+     "number",
+     "null"
+    ]
    },
    "duct_type": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Duct Type"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "end_point": {
-    "additionalProperties": true,
-    "title": "End Point",
-    "type": "object"
+    "$ref": "#/$defs/Point"
    },
    "height": {
-    "anyOf": [
-     {
-      "type": "number"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Height"
+    "type": [
+     "number",
+     "null"
+    ]
    },
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "start_point": {
-    "additionalProperties": true,
-    "title": "Start Point",
-    "type": "object"
+    "$ref": "#/$defs/Point"
    },
    "system_type": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "System Type"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "width": {
-    "anyOf": [
-     {
-      "type": "number"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Width"
+    "type": [
+     "number",
+     "null"
+    ]
    }
   },
   "required": [
    "start_point",
    "end_point"
   ],
-  "title": "create_ductArguments",
   "type": "object"
  },
  "create_grid": {
+  "$defs": {
+   "GridSpec": {
+    "additionalProperties": false,
+    "properties": {
+     "end_point": {
+      "$ref": "#/$defs/Point"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "start_point": {
+      "$ref": "#/$defs/Point"
+     }
+    },
+    "required": [
+     "start_point",
+     "end_point"
+    ],
+    "type": "object"
+   },
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "grids": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/GridSpec"
     },
-    "title": "Grids",
     "type": "array"
    }
   },
   "required": [
    "grids"
   ],
-  "title": "create_gridArguments",
   "type": "object"
  },
  "create_level": {
+  "$defs": {
+   "LevelSpec": {
+    "additionalProperties": false,
+    "properties": {
+     "elevation": {
+      "type": "number"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "elevation"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "levels": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/LevelSpec"
     },
-    "title": "Levels",
     "type": "array"
    }
   },
   "required": [
    "levels"
   ],
-  "title": "create_levelArguments",
   "type": "object"
  },
  "create_line_based_element": {
+  "$defs": {
+   "LineElement": {
+    "additionalProperties": false,
+    "description": "A wall or beam from start_point to end_point: straight, or an arc via mid_point.",
+    "properties": {
+     "element_type": {
+      "enum": [
+       "wall",
+       "beam"
+      ],
+      "type": "string"
+     },
+     "end_point": {
+      "$ref": "#/$defs/Point"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "level_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "mid_point": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Point"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Point on the arc: makes it curved"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "offset": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "start_point": {
+      "$ref": "#/$defs/Point"
+     },
+     "structural": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "type_name": {
+      "description": "e.g. \"Generic - 200mm\"",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "element_type",
+     "start_point",
+     "end_point"
+    ],
+    "type": "object"
+   },
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "elements": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/LineElement"
     },
-    "title": "Elements",
     "type": "array"
    }
   },
   "required": [
    "elements"
   ],
-  "title": "create_line_based_elementArguments",
   "type": "object"
  },
  "create_mep_system": {
@@ -383,16 +516,12 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Element Ids"
+    ]
    },
    "system_name": {
-    "title": "System Name",
     "type": "string"
    },
    "system_type": {
-    "title": "System Type",
     "type": "string"
    }
   },
@@ -400,172 +529,248 @@
    "system_type",
    "system_name"
   ],
-  "title": "create_mep_systemArguments",
   "type": "object"
  },
  "create_pipe": {
-  "properties": {
-   "diameter": {
-    "anyOf": [
-     {
+  "$defs": {
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
       "type": "number"
      },
-     {
-      "type": "null"
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
      }
+    },
+    "required": [
+     "x",
+     "y"
     ],
-    "default": null,
-    "title": "Diameter"
+    "type": "object"
+   }
+  },
+  "properties": {
+   "diameter": {
+    "type": [
+     "number",
+     "null"
+    ]
    },
    "end_point": {
-    "additionalProperties": true,
-    "title": "End Point",
-    "type": "object"
+    "$ref": "#/$defs/Point"
    },
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "pipe_type": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Pipe Type"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "start_point": {
-    "additionalProperties": true,
-    "title": "Start Point",
-    "type": "object"
+    "$ref": "#/$defs/Point"
    },
    "system_type": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "System Type"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "start_point",
    "end_point"
   ],
-  "title": "create_pipeArguments",
   "type": "object"
  },
  "create_room": {
+  "$defs": {
+   "Point2D": {
+    "additionalProperties": false,
+    "description": "Plan point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "level_name": {
-    "title": "Level Name",
     "type": "string"
    },
    "location": {
-    "anyOf": [
-     {
-      "additionalProperties": true,
-      "type": "object"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Location"
+    "$ref": "#/$defs/Point2D"
    },
    "name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "number": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Number"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
-   "level_name"
+   "level_name",
+   "location"
   ],
-  "title": "create_roomArguments",
   "type": "object"
  },
  "create_room_separation": {
+  "$defs": {
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   },
+   "SeparationLine": {
+    "additionalProperties": false,
+    "properties": {
+     "end_point": {
+      "$ref": "#/$defs/Point"
+     },
+     "start_point": {
+      "$ref": "#/$defs/Point"
+     }
+    },
+    "required": [
+     "start_point",
+     "end_point"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "lines": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/SeparationLine"
     },
-    "title": "Lines",
     "type": "array"
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "lines"
   ],
-  "title": "create_room_separationArguments",
+  "type": "object"
+ },
+ "create_rooms": {
+  "$defs": {
+   "Point2D": {
+    "additionalProperties": false,
+    "description": "Plan point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   },
+   "RoomSpec": {
+    "additionalProperties": false,
+    "description": "Room; location (mm) inside an enclosed area.",
+    "properties": {
+     "level_name": {
+      "type": "string"
+     },
+     "location": {
+      "$ref": "#/$defs/Point2D"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "number": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "level_name",
+     "location"
+    ],
+    "type": "object"
+   }
+  },
+  "properties": {
+   "rooms": {
+    "items": {
+     "$ref": "#/$defs/RoomSpec"
+    },
+    "maxItems": 500,
+    "minItems": 1,
+    "type": "array"
+   }
+  },
+  "required": [
+   "rooms"
+  ],
   "type": "object"
  },
  "create_schedule": {
   "properties": {
    "category": {
-    "title": "Category",
     "type": "string"
    },
    "fields": {
@@ -579,131 +784,355 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Fields"
+    ]
    },
    "schedule_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Schedule Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "category"
   ],
-  "title": "create_scheduleArguments",
   "type": "object"
  },
  "create_sheet": {
   "properties": {
    "sheet_name": {
     "default": "Unnamed Sheet",
-    "title": "Sheet Name",
     "type": "string"
    },
    "sheet_number": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Sheet Number"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "title_block_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Title Block Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
-  "title": "create_sheetArguments",
   "type": "object"
  },
  "create_structural_framing": {
+  "$defs": {
+   "FramingElement": {
+    "additionalProperties": false,
+    "description": "Beam; z is an offset from the level.",
+    "properties": {
+     "end_point": {
+      "$ref": "#/$defs/Point"
+     },
+     "level_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "start_point": {
+      "$ref": "#/$defs/Point"
+     },
+     "type_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "start_point",
+     "end_point"
+    ],
+    "type": "object"
+   },
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "elements": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/FramingElement"
     },
-    "title": "Elements",
     "type": "array"
    }
   },
   "required": [
    "elements"
   ],
-  "title": "create_structural_framingArguments",
   "type": "object"
  },
  "create_surface_based_element": {
+  "$defs": {
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   },
+   "Segment": {
+    "additionalProperties": false,
+    "description": "Boundary edge.",
+    "properties": {
+     "defines_slope": {
+      "description": "Sloped roofs: false = gable end",
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "mid": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Point"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Point on the arc: makes the edge curved"
+     },
+     "p0": {
+      "$ref": "#/$defs/Point"
+     },
+     "p1": {
+      "$ref": "#/$defs/Point"
+     }
+    },
+    "required": [
+     "p0",
+     "p1"
+    ],
+    "type": "object"
+   },
+   "SurfaceElement": {
+    "additionalProperties": false,
+    "description": "Floor, roof or ceiling.",
+    "properties": {
+     "boundary": {
+      "description": "Closed loop, each p1 = next p0",
+      "items": {
+       "$ref": "#/$defs/Segment"
+      },
+      "minItems": 2,
+      "type": "array"
+     },
+     "element_type": {
+      "enum": [
+       "floor",
+       "roof",
+       "ceiling"
+      ],
+      "type": "string"
+     },
+     "level_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "offset": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "slope": {
+      "anyOf": [
+       {
+        "exclusiveMaximum": 89,
+        "exclusiveMinimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Roofs: pitch, degrees"
+     },
+     "type_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "element_type",
+     "boundary"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "elements": {
     "items": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/$defs/SurfaceElement"
     },
-    "title": "Elements",
     "type": "array"
    }
   },
   "required": [
    "elements"
   ],
-  "title": "create_surface_based_elementArguments",
   "type": "object"
  },
  "create_view": {
+  "$defs": {
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   },
+   "SectionBox": {
+    "additionalProperties": false,
+    "properties": {
+     "depth": {
+      "description": "View depth past the cut",
+      "exclusiveMinimum": 0,
+      "type": "number"
+     },
+     "direction": {
+      "$ref": "#/$defs/Vector",
+      "description": "Looking direction, e.g. {\"y\": 1} = north"
+     },
+     "height": {
+      "exclusiveMinimum": 0,
+      "type": "number"
+     },
+     "origin": {
+      "$ref": "#/$defs/Point",
+      "description": "Centre of the cut"
+     },
+     "up": {
+      "$ref": "#/$defs/Vector",
+      "default": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 1.0
+      }
+     },
+     "width": {
+      "exclusiveMinimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "origin",
+     "direction",
+     "width",
+     "height",
+     "depth"
+    ],
+    "type": "object"
+   },
+   "Vector": {
+    "additionalProperties": false,
+    "description": "Vector (mm for displacements).",
+    "properties": {
+     "x": {
+      "default": 0.0,
+      "type": "number"
+     },
+     "y": {
+      "default": 0.0,
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   }
+  },
   "properties": {
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "name": {
-    "title": "Name",
     "type": "string"
    },
    "section_box": {
     "anyOf": [
      {
-      "additionalProperties": true,
-      "type": "object"
+      "$ref": "#/$defs/SectionBox"
      },
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Section Box"
+    ]
    },
    "view_type": {
-    "title": "View Type",
     "type": "string"
    }
   },
@@ -711,7 +1140,6 @@
    "view_type",
    "name"
   ],
-  "title": "create_viewArguments",
   "type": "object"
  },
  "delete_elements": {
@@ -720,128 +1148,113 @@
     "items": {
      "type": "integer"
     },
-    "title": "Element Ids",
     "type": "array"
    }
   },
   "required": [
    "element_ids"
   ],
-  "title": "delete_elementsArguments",
   "type": "object"
  },
  "execute_revit_code": {
   "properties": {
    "code": {
-    "title": "Code",
     "type": "string"
    },
    "description": {
     "default": "Code execution",
-    "title": "Description",
     "type": "string"
    }
   },
   "required": [
    "code"
   ],
-  "title": "execute_revit_codeArguments",
   "type": "object"
  },
  "export_document": {
   "properties": {
    "format": {
     "default": "pdf",
-    "title": "Format",
     "type": "string"
    },
    "resolution": {
     "default": 300,
-    "title": "Resolution",
     "type": "integer"
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
-  "title": "export_documentArguments",
   "type": "object"
  },
  "export_ifc": {
   "properties": {
    "export_base_quantities": {
     "default": true,
-    "title": "Export Base Quantities",
     "type": "boolean"
    },
    "file_path": {
-    "title": "File Path",
     "type": "string"
    },
    "ifc_version": {
     "default": "IFC2x3",
-    "title": "Ifc Version",
     "type": "string"
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "file_path"
   ],
-  "title": "export_ifcArguments",
   "type": "object"
  },
  "export_room_data": {
   "properties": {},
-  "title": "export_room_dataArguments",
   "type": "object"
  },
  "get_current_view_elements": {
-  "properties": {},
-  "title": "get_current_view_elementsArguments",
+  "properties": {
+   "category": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "limit": {
+    "default": 200,
+    "type": "integer"
+   },
+   "offset": {
+    "default": 0,
+    "type": "integer"
+   }
+  },
   "type": "object"
  },
  "get_current_view_info": {
   "properties": {},
-  "title": "get_current_view_infoArguments",
   "type": "object"
  },
  "get_element_properties": {
   "properties": {
    "element_id": {
-    "title": "Element Id",
     "type": "integer"
    },
    "include_type_params": {
     "default": true,
-    "title": "Include Type Params",
     "type": "boolean"
    }
   },
   "required": [
    "element_id"
   ],
-  "title": "get_element_propertiesArguments",
   "type": "object"
  },
  "get_material_quantities": {
@@ -857,146 +1270,153 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Categories"
+    ]
    }
   },
-  "title": "get_material_quantitiesArguments",
   "type": "object"
  },
  "get_revit_model_info": {
   "properties": {},
-  "title": "get_revit_model_infoArguments",
   "type": "object"
  },
  "get_revit_status": {
   "properties": {},
-  "title": "get_revit_statusArguments",
   "type": "object"
  },
  "get_revit_view": {
   "properties": {
    "view_name": {
-    "title": "View Name",
     "type": "string"
    }
   },
   "required": [
    "view_name"
   ],
-  "title": "get_revit_viewArguments",
   "type": "object"
  },
  "get_selected_elements": {
   "properties": {},
-  "title": "get_selected_elementsArguments",
   "type": "object"
  },
  "link_file": {
+  "$defs": {
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "file_path": {
-    "title": "File Path",
     "type": "string"
    },
    "mode": {
     "default": "link",
-    "title": "Mode",
     "type": "string"
    },
    "position": {
     "anyOf": [
      {
-      "additionalProperties": true,
-      "type": "object"
+      "$ref": "#/$defs/Point"
      },
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Position"
+    ]
    }
   },
   "required": [
    "file_path"
   ],
-  "title": "link_fileArguments",
   "type": "object"
  },
  "list_category_parameters": {
   "properties": {
    "category_name": {
-    "title": "Category Name",
     "type": "string"
    }
   },
   "required": [
    "category_name"
   ],
-  "title": "list_category_parametersArguments",
   "type": "object"
  },
  "list_families": {
   "properties": {
    "contains": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Contains"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "limit": {
     "default": 50,
-    "title": "Limit",
     "type": "integer"
    }
   },
-  "title": "list_familiesArguments",
   "type": "object"
  },
  "list_family_categories": {
   "properties": {},
-  "title": "list_family_categoriesArguments",
   "type": "object"
  },
  "list_levels": {
   "properties": {},
-  "title": "list_levelsArguments",
   "type": "object"
  },
  "list_revit_views": {
   "properties": {},
-  "title": "list_revit_viewsArguments",
   "type": "object"
  },
  "load_family": {
   "properties": {
    "file_path": {
-    "title": "File Path",
     "type": "string"
    }
   },
   "required": [
    "file_path"
   ],
-  "title": "load_familyArguments",
   "type": "object"
  },
  "modify_element": {
   "properties": {
    "element_id": {
-    "title": "Element Id",
     "type": "integer"
    },
    "parameters": {
-    "additionalProperties": true,
-    "title": "Parameters",
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "boolean"
+      }
+     ]
+    },
     "type": "object"
    }
   },
@@ -1004,26 +1424,105 @@
    "element_id",
    "parameters"
   ],
-  "title": "modify_elementArguments",
+  "type": "object"
+ },
+ "place_families": {
+  "$defs": {
+   "Placement": {
+    "additionalProperties": false,
+    "description": "Family instance; mm, degrees.",
+    "properties": {
+     "family_name": {
+      "type": "string"
+     },
+     "level_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "properties": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "number"
+          },
+          {
+           "type": "integer"
+          },
+          {
+           "type": "boolean"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "e.g. {\"Height\": 9000}"
+     },
+     "rotation": {
+      "default": 0.0,
+      "type": "number"
+     },
+     "type_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "description": "Above the level",
+      "type": "number"
+     }
+    },
+    "required": [
+     "family_name",
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
+  "properties": {
+   "instances": {
+    "items": {
+     "$ref": "#/$defs/Placement"
+    },
+    "maxItems": 500,
+    "minItems": 1,
+    "type": "array"
+   }
+  },
+  "required": [
+   "instances"
+  ],
   "type": "object"
  },
  "place_family": {
   "properties": {
    "family_name": {
-    "title": "Family Name",
     "type": "string"
    },
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "properties": {
     "anyOf": [
@@ -1034,97 +1533,71 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Properties"
+    ]
    },
    "rotation": {
     "default": 0.0,
-    "title": "Rotation",
     "type": "number"
    },
    "type_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Type Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "x": {
     "default": 0.0,
-    "title": "X",
     "type": "number"
    },
    "y": {
     "default": 0.0,
-    "title": "Y",
     "type": "number"
    },
    "z": {
     "default": 0.0,
-    "title": "Z",
     "type": "number"
    }
   },
   "required": [
    "family_name"
   ],
-  "title": "place_familyArguments",
   "type": "object"
  },
  "save_document": {
   "properties": {
    "file_path": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "File Path"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "overwrite": {
-    "default": true,
-    "title": "Overwrite",
+    "default": false,
     "type": "boolean"
    }
   },
-  "title": "save_documentArguments",
   "type": "object"
  },
  "set_active_view": {
   "properties": {
    "view_name": {
-    "title": "View Name",
     "type": "string"
    }
   },
   "required": [
    "view_name"
   ],
-  "title": "set_active_viewArguments",
   "type": "object"
  },
  "set_parameter": {
   "properties": {
    "element_id": {
-    "title": "Element Id",
     "type": "integer"
    },
    "parameter_name": {
-    "title": "Parameter Name",
     "type": "string"
    },
    "value": {
-    "title": "Value",
     "type": "string"
    }
   },
@@ -1133,165 +1606,197 @@
    "parameter_name",
    "value"
   ],
-  "title": "set_parameterArguments",
   "type": "object"
  },
  "tag_elements": {
+  "$defs": {
+   "Point2D": {
+    "additionalProperties": false,
+    "description": "Plan point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   }
+  },
   "properties": {
    "add_leader": {
     "default": false,
-    "title": "Add Leader",
     "type": "boolean"
    },
    "element_ids": {
     "items": {
      "type": "integer"
     },
-    "title": "Element Ids",
     "type": "array"
    },
    "offset": {
     "anyOf": [
      {
-      "additionalProperties": true,
-      "type": "object"
+      "$ref": "#/$defs/Point2D"
      },
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Offset"
+    ]
    },
    "orientation": {
     "default": "horizontal",
-    "title": "Orientation",
     "type": "string"
    },
    "tag_type_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Tag Type Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "element_ids"
   ],
-  "title": "tag_elementsArguments",
   "type": "object"
  },
  "tag_walls": {
   "properties": {
    "tag_type_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Tag Type Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "use_leader": {
     "default": false,
-    "title": "Use Leader",
     "type": "boolean"
    }
   },
-  "title": "tag_wallsArguments",
   "type": "object"
  },
  "transform_elements": {
-  "properties": {
-   "angle": {
-    "anyOf": [
-     {
+  "$defs": {
+   "MirrorPlane": {
+    "additionalProperties": false,
+    "properties": {
+     "normal": {
+      "$ref": "#/$defs/Vector",
+      "description": "e.g. {\"x\": 1} mirrors across a north-south plane"
+     },
+     "origin": {
+      "$ref": "#/$defs/Point"
+     }
+    },
+    "required": [
+     "origin",
+     "normal"
+    ],
+    "type": "object"
+   },
+   "Point": {
+    "additionalProperties": false,
+    "description": "Point in mm.",
+    "properties": {
+     "x": {
       "type": "number"
      },
-     {
-      "type": "null"
+     "y": {
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
      }
+    },
+    "required": [
+     "x",
+     "y"
     ],
-    "default": null,
-    "title": "Angle"
+    "type": "object"
+   },
+   "Vector": {
+    "additionalProperties": false,
+    "description": "Vector (mm for displacements).",
+    "properties": {
+     "x": {
+      "default": 0.0,
+      "type": "number"
+     },
+     "y": {
+      "default": 0.0,
+      "type": "number"
+     },
+     "z": {
+      "default": 0.0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   }
+  },
+  "properties": {
+   "angle": {
+    "type": [
+     "number",
+     "null"
+    ]
    },
    "axis_point": {
     "anyOf": [
      {
-      "additionalProperties": true,
-      "type": "object"
+      "$ref": "#/$defs/Point"
      },
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Axis Point"
+    ]
    },
    "element_ids": {
     "items": {
      "type": "integer"
     },
-    "title": "Element Ids",
     "type": "array"
    },
    "mirror_plane": {
     "anyOf": [
      {
-      "additionalProperties": true,
-      "type": "object"
+      "$ref": "#/$defs/MirrorPlane"
      },
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Mirror Plane"
+    ]
    },
    "operation": {
-    "title": "Operation",
     "type": "string"
    },
    "vector": {
     "anyOf": [
      {
-      "additionalProperties": true,
-      "type": "object"
+      "$ref": "#/$defs/Vector"
      },
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Vector"
+    ]
    }
   },
   "required": [
    "element_ids",
    "operation"
   ],
-  "title": "transform_elementsArguments",
   "type": "object"
  }
 }

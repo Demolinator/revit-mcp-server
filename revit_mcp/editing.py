@@ -4,8 +4,12 @@ Editing Module for Revit MCP
 Handles element deletion, modification, and selection retrieval
 """
 
-from utils import get_element_name, make_element_id, get_element_id_value, suppress_warnings
-from pyrevit import routes, revit, DB
+from utils import (
+    get_element_name, make_element_id, get_element_id_value, suppress_warnings,
+    commit_transaction, set_parameter_value, param_to_tool_units,
+)
+from pyrevit import routes, DB
+from System.Collections.Generic import List
 import json
 import traceback
 import logging
@@ -57,26 +61,21 @@ def register_editing_routes(api):
             suppress_warnings(t)
 
             try:
-                deleted_ids = []
+                # Delete all IDs in one call: deleting a wall also deletes its
+                # hosted door, so deleting [wall, door] one at a time would fail
+                # on the already-deleted door. Returns every deleted ID.
+                result = doc.Delete(List[DB.ElementId](elements_to_delete))
+
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
+
+                deleted_ids = [get_element_id_value(eid) for eid in elements_to_delete]
                 cascaded_ids = []
-
-                for elem_id in elements_to_delete:
-                    # doc.Delete returns a collection of all deleted IDs (including cascaded)
-                    result = doc.Delete(elem_id)
-                    primary_id = get_element_id_value(elem_id)
-                    deleted_ids.append(primary_id)
-
-                    # Track cascaded deletions
-                    if result:
-                        for del_id in result:
-                            del_id_int = get_element_id_value(del_id)
-                            if del_id_int != primary_id and del_id_int not in cascaded_ids:
-                                cascaded_ids.append(del_id_int)
-
-                t.Commit()
-
-                # Remove primary IDs from cascaded list
-                cascaded_ids = [cid for cid in cascaded_ids if cid not in deleted_ids]
+                for del_id in (result or []):
+                    del_id_int = get_element_id_value(del_id)
+                    if del_id_int not in deleted_ids and del_id_int not in cascaded_ids:
+                        cascaded_ids.append(del_id_int)
 
                 message = "Deleted {} element{}".format(
                     len(deleted_ids),
@@ -158,6 +157,13 @@ def register_editing_routes(api):
                 failed = []
 
                 for param_name, new_value in parameters.items():
+                    if param_name == "Pinned":   # a property, not a parameter
+                        pinned = str(new_value).strip().lower() in ("1", "true", "yes")
+                        old_value = str(bool(elem.Pinned))
+                        elem.Pinned = pinned
+                        changes.append({"parameter": "Pinned", "old_value": old_value,
+                                        "new_value": str(pinned), "status": "set"})
+                        continue
                     param = elem.LookupParameter(param_name)
                     if not param:
                         # List available parameters for better error messages
@@ -190,26 +196,21 @@ def register_editing_routes(api):
                         elif param.StorageType == DB.StorageType.Integer:
                             old_value = str(param.AsInteger())
                         elif param.StorageType == DB.StorageType.Double:
-                            old_value = str(round(param.AsDouble(), 6))
+                            # same units as new_value (mm, m2, m3, degrees)
+                            old_value = str(round(param_to_tool_units(param), 3))
                         elif param.StorageType == DB.StorageType.ElementId:
                             old_value = str(get_element_id_value(param.AsElementId()))
                     except Exception:
                         old_value = ""
 
                     # Set new value
+                    # (numbers for Double params are in tool units: mm, m2, m3, degrees)
                     try:
-                        if param.StorageType == DB.StorageType.String:
-                            param.Set(str(new_value))
-                        elif param.StorageType == DB.StorageType.Integer:
-                            param.Set(int(new_value))
-                        elif param.StorageType == DB.StorageType.Double:
-                            param.Set(float(new_value))
-                        elif param.StorageType == DB.StorageType.ElementId:
-                            param.Set(make_element_id(new_value))
-                        else:
+                        set_error = set_parameter_value(param, new_value)
+                        if set_error:
                             failed.append({
                                 "parameter": param_name,
-                                "reason": "unsupported storage type",
+                                "reason": set_error,
                             })
                             continue
 
@@ -225,7 +226,16 @@ def register_editing_routes(api):
                             "reason": "set failed: {}".format(str(set_err)),
                         })
 
-                t.Commit()
+                error = commit_transaction(t)
+                if error:
+                    return routes.make_response(data={"error": error}, status=500)
+
+                if not changes and failed:
+                    return routes.make_response(data={
+                        "error": "No parameter was changed: " + "; ".join(
+                            "{}: {}".format(f.get("parameter"), f.get("reason")) for f in failed[:10]),
+                        "failed": failed,
+                    }, status=400)
 
                 message = "Modified {} parameter{} on element {}".format(
                     len(changes),
@@ -306,7 +316,7 @@ def register_editing_routes(api):
                                 if val:
                                     params[pname] = val
                             elif p.StorageType == DB.StorageType.Double:
-                                params[pname] = str(round(p.AsDouble(), 4))
+                                params[pname] = str(round(param_to_tool_units(p), 3))
                             elif p.StorageType == DB.StorageType.Integer:
                                 params[pname] = str(p.AsInteger())
                     except Exception:
