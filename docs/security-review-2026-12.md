@@ -269,3 +269,75 @@ What would take it further:
 - the SDK upgrade, for structured output and the SDK's own transport security;
 - merging overlapping tools;
 - and a live-Revit test pass, to confirm the Revit-side code.
+
+## Round 4: every tool tested, cost and speed, furnished interiors
+
+### Every tool runs, end to end
+- The simulator now implements all of the server's routes, 33 more than
+  before.
+- `tests/test_every_tool.py` drives all 50 tools through a real MCP client
+  session and `RevitClient`, against the simulator, with the real token.
+- It checks about 70 failure cases, each of which must come back as a
+  `ToolError` with a usable message.
+- A final test fails if any registered tool was never called.
+
+Bugs it found, all fixed in `revit_mcp/` and mirrored in the simulator:
+
+- **Reported success when nothing happened:**
+  - `tag_elements` when no element was tagged.
+  - `modify_element` when every parameter failed.
+  - A zero-length beam, which was dropped with only a log line.
+- **Silent fallbacks to a different name:**
+  - Unknown title block, wall tag type or tag type.
+  - Unknown line style, which was ignored.
+  - All of these now return 404 and list the available names.
+- **Wrong units:** `modify_element`'s `old_value` and `selected_elements`
+  reported feet. Both now use the tool units (mm, m², m³).
+- **Unknown inputs:**
+  - `material_quantities` skipped unknown categories; it now returns 400.
+  - `color_splash` put everything in one "None" group when no element has the
+    parameter; it now returns 404 and lists the parameters.
+- **Misleading or wrong behaviour:**
+  - `create_mep_system` gave a misleading message for walls; it now explains
+    connectors.
+  - Ducts and pipes went to the nearest level, even one above them; they now
+    go to the level they stand on.
+  - `current_view_elements` left out the level of walls and floors.
+  - `get_view` could return another export's image; file names are now unique
+    per call.
+  - `get_revit_view` dropped the `available_views` hint.
+  - `get_element_properties` ignored `include_type_params`.
+- **Pinned elements and status codes:**
+  - Pinned elements can now be unpinned, with `modify_element {"Pinned": false}`.
+  - Several 500s are now 400, 404 or 409.
+
+### Cost and speed
+- **Tool list:** about 15,400 → 9,200 tokens per request, sent on every call.
+  - Docstrings no longer repeat typed fields.
+  - Schemas are compacted at registration: no titles, and `["T", "null"]`
+    optionals.
+  - A test holds the list under 40,000 characters.
+- **Results:** minimal JSON separators, and `None`/`""` values dropped.
+- **Round trips:** new `create_rooms` batch tool; the shared
+  `tools.utils.post_batch` powers both batch tools.
+- **`REVIT_HOST` defaults to `127.0.0.1`.** On Windows, `localhost` tried IPv6
+  first and added about 2 s to every call against pyRevit's IPv4-only
+  listener (measured 2.04 s against 0.006 s). The 148-call showcase went from
+  11 minutes to 19 seconds.
+
+### Needs a live Revit check
+- Every route edit above.
+- `Pinned` through `modify_element`.
+- `get_element_properties` reading `include_type_params` from the query
+  string.
+- `System.Guid` in `get_view`.
+- The level fallback in `current_view_elements`.
+
+### Grade after round 4
+The MCP server side is about 8.5/10:
+- every tool is exercised end to end;
+- no known silent failures remain;
+- definitions are about 40% cheaper;
+- calls are about 35× faster on Windows.
+
+What remains: the SDK upgrade, and a live-Revit pass.

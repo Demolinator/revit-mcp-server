@@ -14,19 +14,12 @@ def register_document_tools(mcp, revit_get, revit_post, revit_image=None):
         overwrite: bool = False,
         ctx: Context = None,
     ) -> str:
-        """Save the active Revit document to disk so work persists.
-
-        If file_path is given (or the document was started from a template and
-        has never been saved), performs Save As to that path. Otherwise saves
-        the document in place. Use this to persist a model before closing or
-        restarting Revit.
+        """Save the active document. With file_path (required the first time a
+        template-based model is saved) it does Save As.
 
         Args:
-            file_path: Full .rvt path to save to, e.g. "C:\\Models\\ESB.rvt"
-                (required the first time a template-based model is saved)
-            overwrite: Replace an existing file at that path. Defaults to False;
-                set True only after the user confirms replacing the file.
-            ctx: MCP context for logging
+            file_path: Full local .rvt path.
+            overwrite: Replace an existing file. Only after the user confirms.
         """
         data = {"file_path": file_path, "overwrite": overwrite}
         response = await revit_post("/save_document/", data, ctx, timeout=LONG_TIMEOUT)

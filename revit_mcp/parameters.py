@@ -94,7 +94,7 @@ def register_parameter_routes(api):
     """Register all parameter routes with the API"""
 
     @api.route("/element_properties/<element_id>", methods=["GET"])
-    def get_element_properties_handler(doc, element_id):
+    def get_element_properties_handler(doc, element_id, include_type_params=None):
         """Get all properties and parameters of an element."""
         try:
             if not doc:
@@ -154,9 +154,10 @@ def register_parameter_routes(api):
                 except Exception:
                     continue
 
-            # Collect type parameters
+            # Collect type parameters (unless ?include_type_params=false)
+            skip_type = str(include_type_params).strip().lower() in ("false", "0", "no")
             try:
-                type_id = elem.GetTypeId()
+                type_id = None if skip_type else elem.GetTypeId()
                 if type_id and type_id != DB.ElementId.InvalidElementId:
                     elem_type = doc.GetElement(type_id)
                     if elem_type:
@@ -269,7 +270,7 @@ def register_parameter_routes(api):
             if param.IsReadOnly:
                 return routes.make_response(
                     data={"error": "Parameter '{}' is read-only and cannot be modified.".format(parameter_name)},
-                    status=500,
+                    status=400,
                 )
 
             # Get old value

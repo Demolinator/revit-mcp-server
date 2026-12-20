@@ -6,7 +6,7 @@ Handles element deletion, modification, and selection retrieval
 
 from utils import (
     get_element_name, make_element_id, get_element_id_value, suppress_warnings,
-    commit_transaction, set_parameter_value,
+    commit_transaction, set_parameter_value, param_to_tool_units,
 )
 from pyrevit import routes, DB
 from System.Collections.Generic import List
@@ -157,6 +157,13 @@ def register_editing_routes(api):
                 failed = []
 
                 for param_name, new_value in parameters.items():
+                    if param_name == "Pinned":   # a property, not a parameter
+                        pinned = str(new_value).strip().lower() in ("1", "true", "yes")
+                        old_value = str(bool(elem.Pinned))
+                        elem.Pinned = pinned
+                        changes.append({"parameter": "Pinned", "old_value": old_value,
+                                        "new_value": str(pinned), "status": "set"})
+                        continue
                     param = elem.LookupParameter(param_name)
                     if not param:
                         # List available parameters for better error messages
@@ -189,7 +196,8 @@ def register_editing_routes(api):
                         elif param.StorageType == DB.StorageType.Integer:
                             old_value = str(param.AsInteger())
                         elif param.StorageType == DB.StorageType.Double:
-                            old_value = str(round(param.AsDouble(), 6))
+                            # same units as new_value (mm, m2, m3, degrees)
+                            old_value = str(round(param_to_tool_units(param), 3))
                         elif param.StorageType == DB.StorageType.ElementId:
                             old_value = str(get_element_id_value(param.AsElementId()))
                     except Exception:
@@ -221,6 +229,13 @@ def register_editing_routes(api):
                 error = commit_transaction(t)
                 if error:
                     return routes.make_response(data={"error": error}, status=500)
+
+                if not changes and failed:
+                    return routes.make_response(data={
+                        "error": "No parameter was changed: " + "; ".join(
+                            "{}: {}".format(f.get("parameter"), f.get("reason")) for f in failed[:10]),
+                        "failed": failed,
+                    }, status=400)
 
                 message = "Modified {} parameter{} on element {}".format(
                     len(changes),
@@ -301,7 +316,7 @@ def register_editing_routes(api):
                                 if val:
                                     params[pname] = val
                             elif p.StorageType == DB.StorageType.Double:
-                                params[pname] = str(round(p.AsDouble(), 4))
+                                params[pname] = str(round(param_to_tool_units(p), 3))
                             elif p.StorageType == DB.StorageType.Integer:
                                 params[pname] = str(p.AsInteger())
                     except Exception:

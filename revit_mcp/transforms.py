@@ -63,8 +63,8 @@ def register_transform_routes(api):
                 # Check if pinned
                 if hasattr(elem, "Pinned") and elem.Pinned:
                     return routes.make_response(
-                        data={"error": "Element {} is pinned — unpin it first using modify_element before transforming.".format(eid)},
-                        status=500,
+                        data={"error": "Element {} is pinned. Unpin it first: modify_element with {{\"Pinned\": false}}.".format(eid)},
+                        status=409,
                     )
                 elem_id_list.append(elem_id)
 

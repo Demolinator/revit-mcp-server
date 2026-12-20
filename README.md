@@ -1,6 +1,6 @@
 # Revit MCP Server
 
-MCP server for Autodesk Revit 2024/2025/2026/2027 via pyRevit — 49 tools for building design, editing, analysis, clash detection, MEP, interop, documentation, and model persistence.
+MCP server for Autodesk Revit 2024/2025/2026/2027 via pyRevit — 50 tools for building design, editing, analysis, clash detection, MEP, interop, documentation, and model persistence.
 
 Works with any MCP client: Claude Desktop, Claude Code, Cursor, Windsurf, Copilot, or any other MCP-compatible application.
 
@@ -103,7 +103,7 @@ Set these environment variables (or the `env` block of your MCP client config) t
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `REVIT_HOST` | `localhost` | Machine running Revit + pyRevit Routes |
+| `REVIT_HOST` | `127.0.0.1` | Machine running Revit + pyRevit Routes. Use an IP address: on Windows, `localhost` adds about 2 s to every call (IPv6 is tried first) |
 | `REVIT_PORT` | `48884` | pyRevit Routes port |
 | `MCP_HOST` | `127.0.0.1` | Bind address for `--http` / `--sse` / `--combined` |
 | `MCP_PORT` | `8000` | Port for `--http` / `--sse` / `--combined` |
@@ -121,7 +121,7 @@ Keep `MCP_HOST` on `127.0.0.1` unless you understand the risks in [SECURITY.md](
 uv run mcp dev main.py       # opens the MCP Inspector at http://127.0.0.1:6274
 ```
 
-## Supported Tools (49)
+## Supported Tools (50)
 
 ### Create (16)
 
@@ -137,6 +137,7 @@ uv run mcp dev main.py       # opens the MCP Inspector at http://127.0.0.1:6274
 | `create_sheet` | Create new drawing sheets |
 | `create_schedule` | Create schedules with custom fields |
 | `create_room` | Create rooms at specified levels |
+| `create_rooms` | Create up to 500 rooms in one call; failures are listed, the rest still go in |
 | `create_room_separation` | Create room separation boundary lines |
 | `create_duct` | Create ducts between two points (MEP) |
 | `create_pipe` | Create pipes between two points (MEP) |
@@ -239,7 +240,7 @@ This server supports Revit 2024, 2025, 2026, and 2027 through centralized helper
 
 No configuration needed — version detection is automatic via try/except at runtime.
 
-> **Revit 2027 note:** Revit 2027 runs on **.NET 10** (vs .NET 8 in 2025/2026). This MCP server is pyRevit-based, so .NET compatibility is handled by pyRevit itself — ensure you run a **pyRevit build with Revit 2027 support**. None of the 49 tools use APIs removed in 2027 (AXM/FormIt import, `Mechanical.Zone` members, legacy rebar creation, or the dropped `EnergyDataSettings` properties).
+> **Revit 2027 note:** Revit 2027 runs on **.NET 10** (vs .NET 8 in 2025/2026). This MCP server is pyRevit-based, so .NET compatibility is handled by pyRevit itself — ensure you run a **pyRevit build with Revit 2027 support**. None of the 50 tools use APIs removed in 2027 (AXM/FormIt import, `Mechanical.Zone` members, legacy rebar creation, or the dropped `EnergyDataSettings` properties).
 
 ## Unit Handling
 

@@ -127,6 +127,23 @@ def _to_internal(value, kind):
         return value * _FALLBACK_FACTORS[kind]
 
 
+def _from_internal(value, kind):
+    unit_names = {"length": "Millimeters", "area": "SquareMeters",
+                  "volume": "CubicMeters", "angle": "Degrees"}
+    try:
+        unit = getattr(DB.UnitTypeId, unit_names[kind])
+        return DB.UnitUtils.ConvertFromInternalUnits(value, unit)
+    except Exception:
+        return value / _FALLBACK_FACTORS[kind]
+
+
+def param_to_tool_units(param):
+    """A Double parameter's value in tool units (mm, m2, m3, degrees)."""
+    kind = _double_kind(param)
+    value = param.AsDouble()
+    return _from_internal(value, kind) if kind else value
+
+
 def set_parameter_value(param, value):
     """Set ``param`` from a tool-supplied value; return None or an error message.
 

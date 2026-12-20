@@ -19,21 +19,14 @@ def register_transform_tools(mcp, revit_get, revit_post, revit_image=None):
         mirror_plane: MirrorPlane | None = None,
         ctx: Context = None,
     ) -> str:
-        """Move, copy, rotate, or mirror elements in the Revit model.
-
-        Performs geometric transformations on one or more elements.
-        All coordinates and distances are in millimeters, angles in degrees.
+        """Move, copy, rotate or mirror elements together (mm, degrees).
+        move/copy need vector; rotate needs axis_point and angle; mirror needs
+        mirror_plane. Copy returns the new ids.
 
         Args:
-            element_ids: List of element IDs to transform
-            operation: Transform type — "move", "copy", "rotate", or "mirror"
-            vector: Translation vector {"x", "y", "z"} in mm (required for move/copy)
-            axis_point: Rotation center {"x", "y", "z"} in mm (required for rotate)
-            angle: Rotation angle in degrees (required for rotate)
-            mirror_plane: Mirror definition (required for mirror):
-                - origin (dict): {"x", "y", "z"} point on the mirror plane in mm
-                - normal (dict): {"x", "y", "z"} plane normal direction
-            ctx: MCP context for logging
+            element_ids: Elements to transform.
+            operation: "move", "copy", "rotate" or "mirror".
+            angle: Degrees, counter-clockwise, for rotate.
         """
         data = {
             "element_ids": element_ids,

@@ -43,3 +43,53 @@ def register_tools(mcp_server, revit_get, revit_post, revit_image):
     for module_name, func_name, needs in _MODULES:
         register = getattr(import_module("." + module_name, __name__), func_name)
         register(mcp_server, *(helpers[n] for n in needs))
+    compact_schemas(mcp_server)
+
+
+def _strip_titles(schema):
+    """Drop pydantic's generated "title" keywords: they repeat the property name.
+
+    Only schema-level titles go; a property that is itself called "title"
+    stays, since its name is a key of "properties", not a keyword.
+    """
+    if isinstance(schema, dict):
+        if isinstance(schema.get("title"), str):
+            del schema["title"]
+        for key, value in schema.items():
+            if key in ("properties", "$defs"):
+                for sub in value.values():
+                    _strip_titles(sub)
+            else:
+                _strip_titles(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            _strip_titles(item)
+
+
+def _compact_optionals(schema):
+    """{"anyOf": [{"type": "string"}, {"type": "null"}], "default": null}
+    -> {"type": ["string", "null"]}: same meaning, a third of the size.
+    A missing optional argument already means None, so "default": null goes too.
+    """
+    if isinstance(schema, dict):
+        options = schema.get("anyOf")
+        if (isinstance(options, list) and len(options) == 2 and {"type": "null"} in options):
+            other = options[0] if options[1] == {"type": "null"} else options[1]
+            if set(other) == {"type"} and isinstance(other["type"], str):
+                del schema["anyOf"]
+                schema["type"] = [other["type"], "null"]
+        if "default" in schema and schema["default"] is None:
+            del schema["default"]
+        for value in schema.values():
+            _compact_optionals(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            _compact_optionals(item)
+
+
+def compact_schemas(mcp_server):
+    """Shrink every tool's input schema in place. Every client request carries
+    the full tool list, so this saves tokens on every turn."""
+    for tool in mcp_server._tool_manager.list_tools():
+        _strip_titles(tool.parameters)
+        _compact_optionals(tool.parameters)

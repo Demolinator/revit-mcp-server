@@ -37,36 +37,18 @@ def register_code_execution_tools(mcp, revit_get, revit_post, revit_image):
     async def execute_revit_code(
         code: str, description: str = "Code execution", ctx: Context = None
     ) -> str:
-        """Run IronPython 2.7 code inside Revit and return what it prints.
+        """Run IronPython 2.7 code in Revit and return what it prints. Last resort:
+        use a dedicated tool when one exists. Disabled unless the server was started
+        with REVIT_MCP_ALLOW_CODE=1.
 
-        Only use this when no dedicated tool can do the job. It is disabled
-        unless the user started the server with REVIT_MCP_ALLOW_CODE=1. The code runs
-        inside a single transaction that is committed on success and rolled
-        back on error, so do not start your own Transaction.
-
-        Available names: ``doc`` (active Document), ``DB`` (Autodesk.Revit.DB),
-        ``revit`` (pyRevit helpers), ``System``, ``clr``, and ``print`` (its
-        output is returned to you).
-
-        IronPython 2.7 rules:
-        * no f-strings; use "{}".format(...)
-        * Revit stores lengths in feet; divide millimeters by 304.8
-        * build element IDs as DB.ElementId(System.Int64(n)); a bare int is
-          ambiguous in Revit 2027
-        * some elements lack ``.Name``; read it defensively, e.g.
-          getattr(el, "Name", None) or the ALL_MODEL_TYPE_NAME parameter
-        * check doc.GetElement(...) for None before using the result
-
-        Example:
-            walls = DB.FilteredElementCollector(doc) \\
-                .OfCategory(DB.BuiltInCategory.OST_Walls) \\
-                .WhereElementIsNotElementType().ToElements()
-            print("walls: {}".format(len(walls)))
+        The code runs in one transaction (committed on success, rolled back on
+        error), so don't open your own. Names: doc, DB, revit, System, clr, print.
+        No f-strings. Revit lengths are feet (mm / 304.8). Build ids as
+        DB.ElementId(System.Int64(n)). Check doc.GetElement(...) for None.
 
         Args:
-            code: IronPython source to execute.
-            description: Short label; it becomes the transaction name shown
-                in Revit's Undo menu.
+            code: IronPython source.
+            description: Short label, shown in Revit's Undo menu.
         """
         if not code_execution_enabled():
             raise ToolError(DISABLED_MESSAGE)

@@ -17,25 +17,13 @@ def register_view_management_tools(mcp, revit_get, revit_post, revit_image=None)
         section_box: SectionBox | None = None,
         ctx: Context = None,
     ) -> str:
-        """Create a new view in the Revit model.
-
-        Supports floor plans, ceiling plans, sections, elevations, and 3D views.
-        Floor plans and ceiling plans require a level name. Sections require a
-        section box definition with origin, direction, and dimensions.
+        """Create a floor plan, ceiling plan, section, elevation or 3D view.
 
         Args:
-            view_type: Type of view — "floor_plan", "ceiling_plan", "section",
-                "elevation", or "3d"
-            name: Display name for the new view
-            level_name: Required for floor_plan and ceiling_plan — the level to show
-            section_box: Required for section — defines the cut plane:
-                - origin (dict): {"x", "y", "z"} center point in mm
-                - direction (dict): {"x", "y", "z"} view direction vector
-                - up (dict): {"x", "y", "z"} up direction vector
-                - width (float): Section width in mm
-                - height (float): Section height in mm
-                - depth (float): Section depth in mm
-            ctx: MCP context for logging
+            view_type: "floor_plan", "ceiling_plan", "section", "elevation" or "3d".
+            name: View name.
+            level_name: Required for plans and elevations.
+            section_box: Required for sections (mm).
         """
         data = {"view_type": view_type, "name": name}
         if level_name is not None:
@@ -57,7 +45,6 @@ def register_view_management_tools(mcp, revit_get, revit_post, revit_image=None)
 
         Args:
             view_name: Name of the view to activate
-            ctx: MCP context for logging
         """
         data = {"view_name": view_name}
         response = await revit_post("/set_active_view/", data, ctx)

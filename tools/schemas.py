@@ -17,18 +17,18 @@ class _Strict(BaseModel):
 
 
 class Point(_Strict):
-    """A point in millimetres, project coordinates."""
+    """Point in mm."""
 
-    x: float = Field(description="X in millimetres")
-    y: float = Field(description="Y in millimetres")
-    z: float = Field(0.0, description="Z in millimetres (default 0)")
+    x: float
+    y: float
+    z: float = 0.0
 
 
 class Point2D(_Strict):
-    """A plan location in millimetres."""
+    """Plan point in mm."""
 
-    x: float = Field(description="X in millimetres")
-    y: float = Field(description="Y in millimetres")
+    x: float
+    y: float
 
 
 class LineElement(_Strict):
@@ -37,47 +37,34 @@ class LineElement(_Strict):
     element_type: Literal["wall", "beam"]
     start_point: Point
     end_point: Point
-    mid_point: Optional[Point] = Field(
-        None, description="Makes the element a circular arc through this point (mm). "
-                          "Any point on the arc between start and end. For a full circle "
-                          "use two half-circle arcs")
-    type_name: Optional[str] = Field(None, description='Family type, e.g. "Generic - 200mm"')
-    level_name: Optional[str] = Field(None, description="Base level; defaults to the first level")
-    height: Optional[float] = Field(None, gt=0, description="Wall height in mm (default 3000)")
-    offset: Optional[float] = Field(None, description="Base offset from the level in mm (default 0)")
-    structural: Optional[bool] = Field(None, description="Mark as structural (default false)")
-    name: Optional[str] = Field(None, description="Label for your own reference")
+    mid_point: Optional[Point] = Field(None, description="Point on the arc: makes it curved")
+    type_name: Optional[str] = Field(None, description='e.g. "Generic - 200mm"')
+    level_name: Optional[str] = None
+    height: Optional[float] = Field(None, gt=0)
+    offset: Optional[float] = None
+    structural: Optional[bool] = None
+    name: Optional[str] = None
 
 
 class Segment(_Strict):
-    """One edge of a boundary loop: straight, or an arc through `mid`."""
+    """Boundary edge."""
 
     p0: Point
     p1: Point
-    mid: Optional[Point] = Field(
-        None, description="Makes this edge a circular arc through this point (mm). "
-                          "A circle is two half-circle segments")
-    defines_slope: Optional[bool] = Field(
-        None, description="Roofs with a slope only: false makes this edge a gable end "
-                          "instead of a sloped eave (default true)")
+    mid: Optional[Point] = Field(None, description="Point on the arc: makes the edge curved")
+    defines_slope: Optional[bool] = Field(None, description="Sloped roofs: false = gable end")
 
 
 class SurfaceElement(_Strict):
-    """A floor, roof or ceiling bounded by a closed loop of segments."""
+    """Floor, roof or ceiling."""
 
     element_type: Literal["floor", "roof", "ceiling"]
-    boundary: List[Segment] = Field(
-        min_length=2, description="Closed loop: each segment's p1 is the next one's p0, "
-                                  "and the last p1 equals the first p0. At least 3 "
-                                  "segments, or 2 when at least one is an arc")
-    type_name: Optional[str] = Field(None, description="Floor/roof/ceiling type name")
-    level_name: Optional[str] = Field(None, description="Host level; defaults to the first level")
-    offset: Optional[float] = Field(None, description="Offset from the level in mm (default 0)")
-    slope: Optional[float] = Field(
-        None, gt=0, lt=89, description="Roofs only: pitch in degrees for every edge (a hip "
-                                       "roof; steep slopes on small footprints make spires and "
-                                       "cones). Mark gable ends with defines_slope=false")
-    name: Optional[str] = Field(None, description="Label for your own reference")
+    boundary: List[Segment] = Field(min_length=2, description="Closed loop, each p1 = next p0")
+    type_name: Optional[str] = None
+    level_name: Optional[str] = None
+    offset: Optional[float] = None
+    slope: Optional[float] = Field(None, gt=0, lt=89, description="Roofs: pitch, degrees")
+    name: Optional[str] = None
 
     @model_validator(mode="after")
     def _closed_loop(self):
@@ -99,18 +86,18 @@ class SurfaceElement(_Strict):
 
 
 class LevelSpec(_Strict):
-    elevation: float = Field(description="Elevation in mm from the project origin")
-    name: Optional[str] = Field(None, description='Level name, e.g. "Level 2" (auto-named if omitted)')
+    elevation: float
+    name: Optional[str] = None
 
 
 class GridSpec(_Strict):
     start_point: Point
     end_point: Point
-    name: Optional[str] = Field(None, description='Grid name, e.g. "A" or "1" (auto-named if omitted)')
+    name: Optional[str] = None
 
 
 class Vector(_Strict):
-    """A direction or displacement; x/y/z in mm for displacements."""
+    """Vector (mm for displacements)."""
 
     x: float = 0.0
     y: float = 0.0
@@ -118,13 +105,13 @@ class Vector(_Strict):
 
 
 class FramingElement(_Strict):
-    """A structural beam between two points; z is an offset from the level."""
+    """Beam; z is an offset from the level."""
 
     start_point: Point
     end_point: Point
-    type_name: Optional[str] = Field(None, description='Beam type, e.g. "W12X26"')
-    level_name: Optional[str] = Field(None, description="Reference level; defaults to the lowest")
-    name: Optional[str] = Field(None, description="Label for your own reference")
+    type_name: Optional[str] = None
+    level_name: Optional[str] = None
+    name: Optional[str] = None
 
 
 class SeparationLine(_Strict):
@@ -133,35 +120,42 @@ class SeparationLine(_Strict):
 
 
 class MirrorPlane(_Strict):
-    origin: Point = Field(description="A point on the mirror plane (mm)")
-    normal: Vector = Field(description='Plane normal, e.g. {"x": 1} mirrors across a plane '
-                                       'parallel to the Y axis')
+    origin: Point
+    normal: Vector = Field(description='e.g. {"x": 1} mirrors across a north-south plane')
 
 
 class SectionBox(_Strict):
-    origin: Point = Field(description="Centre of the cut (mm)")
-    direction: Vector = Field(description="Viewing direction, e.g. {\"y\": 1} looks north")
-    up: Vector = Field(Vector(z=1), description="Up direction (default +Z)")
-    width: float = Field(gt=0, description="Section width in mm")
-    height: float = Field(gt=0, description="Section height in mm")
-    depth: float = Field(gt=0, description="How far the view looks past the cut, in mm")
+    origin: Point = Field(description="Centre of the cut")
+    direction: Vector = Field(description='Looking direction, e.g. {"y": 1} = north')
+    up: Vector = Vector(z=1)
+    width: float = Field(gt=0)
+    height: float = Field(gt=0)
+    depth: float = Field(gt=0, description="View depth past the cut")
 
 
 ParamValue = Union[str, float, int, bool]
 
 
 class Placement(_Strict):
-    """One family instance to place."""
+    """Family instance; mm, degrees."""
 
-    family_name: str = Field(description='Family name as list_families gives it, e.g. "Desk"')
-    type_name: Optional[str] = Field(None, description="Type within the family; first type if omitted")
-    x: float = Field(description="X in mm")
-    y: float = Field(description="Y in mm")
-    z: float = Field(0.0, description="Height above the level in mm")
-    rotation: float = Field(0.0, description="Rotation about the vertical axis, degrees")
-    level_name: Optional[str] = Field(None, description="Level to place on")
-    properties: Optional[Dict[str, ParamValue]] = Field(
-        None, description='Instance parameters to set, e.g. {"Height": 9000} (lengths in mm)')
+    family_name: str
+    type_name: Optional[str] = None
+    x: float
+    y: float
+    z: float = Field(0.0, description="Above the level")
+    rotation: float = 0.0
+    level_name: Optional[str] = None
+    properties: Optional[Dict[str, ParamValue]] = Field(None, description='e.g. {"Height": 9000}')
+
+
+class RoomSpec(_Strict):
+    """Room; location (mm) inside an enclosed area."""
+
+    level_name: str
+    location: Point2D
+    name: Optional[str] = None
+    number: Optional[str] = None
 
 
 def dump(items):

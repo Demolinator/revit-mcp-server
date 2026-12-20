@@ -100,7 +100,10 @@ def register_views_routes(api):
                 os.makedirs(output_folder)
 
             # Create filename prefix
-            file_path_prefix = os.path.join(output_folder, "export")
+            # unique per call, so a concurrent or earlier export is never returned
+            from System import Guid
+            export_name = "export_{}".format(Guid.NewGuid().ToString("N"))
+            file_path_prefix = os.path.join(output_folder, export_name)
 
             # Find the view by name
             target_view = _find_view_by_name(doc, view_name)
@@ -173,7 +176,7 @@ def register_views_routes(api):
                 matching_files = [
                     os.path.join(output_folder, f)
                     for f in os.listdir(output_folder)
-                    if f.endswith(".png")
+                    if f.startswith(export_name) and f.endswith(".png")
                 ]
                 matching_files.sort(key=lambda x: os.path.getctime(x), reverse=True)
             except Exception as e:
@@ -491,8 +494,10 @@ def register_views_routes(api):
                         level_param = elem.get_Parameter(
                             DB.BuiltInParameter.FAMILY_LEVEL_PARAM
                         )
-                        if level_param:
-                            level_id = level_param.AsElementId()
+                        if level_param or elem.LevelId != DB.ElementId.InvalidElementId:
+                            # family instances carry FAMILY_LEVEL_PARAM; walls, floors
+                            # and other system families only LevelId
+                            level_id = level_param.AsElementId() if level_param else elem.LevelId
                             if level_id != DB.ElementId.InvalidElementId:
                                 level_elem = doc.GetElement(level_id)
                                 element_info["level"] = get_element_name(level_elem)

@@ -16,7 +16,8 @@ MM_TO_FEET = 1.0 / 304.8
 
 
 def _find_level(doc, level_name, z_elev):
-    """Return (level, error_response_data). Unknown level_name -> error; none -> nearest to z."""
+    """Return (level, error_response_data). Unknown level_name -> error; none -> the
+    level the point stands on (the highest at or below z), else the lowest."""
     levels = (
         DB.FilteredElementCollector(doc)
         .OfCategory(DB.BuiltInCategory.OST_Levels)
@@ -32,8 +33,10 @@ def _find_level(doc, level_name, z_elev):
             "available_levels": [get_element_name(lv) for lv in levels],
         }
     if levels:
-        # Use nearest level by elevation
-        return min(levels, key=lambda lv: abs(lv.Elevation - z_elev)), None
+        below = [lv for lv in levels if lv.Elevation <= z_elev + 0.01]
+        if below:
+            return max(below, key=lambda lv: lv.Elevation), None
+        return min(levels, key=lambda lv: lv.Elevation), None
     return None, None
 
 
@@ -473,9 +476,12 @@ def register_mep_routes(api):
                         t.RollBack()
                         return routes.make_response(
                             data={
-                                "error": "All connectors are already assigned to systems and could not be renamed.",
+                                "error": "None of the elements has a free MEP connector. Ducts, pipes, "
+                                         "air terminals, mechanical equipment and fixtures have "
+                                         "connectors (walls and floors do not); connectors already in "
+                                         "a system cannot be reused.",
                             },
-                            status=500,
+                            status=400,
                         )
 
                 # Set system name

@@ -311,12 +311,19 @@ def register_analysis_routes(api):
             # Determine which categories to scan
             target_categories = []
             if categories_filter:
+                unknown = []
                 for cat_str in categories_filter:
                     try:
                         bic = getattr(DB.BuiltInCategory, cat_str)
                         target_categories.append(bic)
                     except AttributeError:
-                        logger.warning("Invalid category: {}".format(cat_str))
+                        unknown.append(cat_str)
+                if unknown:
+                    return routes.make_response(data={
+                        "error": "Unknown categor{} {}: use built-in names such as "
+                                 "OST_Walls, OST_Floors, OST_Roofs".format(
+                                     "y" if len(unknown) == 1 else "ies", ", ".join(unknown))},
+                        status=400)
             else:
                 # Default categories with materials
                 target_categories = [

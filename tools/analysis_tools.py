@@ -19,20 +19,15 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
         max_elements: int = 50,
         ctx: Context = None,
     ) -> str:
-        """Filter and find Revit elements by category, type, visibility, and spatial bounds.
-
-        A powerful query tool for finding specific elements in the model. Combine
-        filters for precise results — e.g., find all exterior walls on Level 1
-        visible in the current view.
+        """Find elements by category, type name, visibility and a bounding box.
 
         Args:
-            category: BuiltInCategory name, e.g. "OST_Walls", "OST_Doors" (optional)
-            type_name: Filter by family type name or partial match (optional)
-            visible_in_view: Only include elements visible in the active view (optional)
-            bounding_box_min: Spatial filter min corner {"x", "y", "z"} in mm (optional)
-            bounding_box_max: Spatial filter max corner {"x", "y", "z"} in mm (optional)
-            max_elements: Maximum results to return (defaults to 50)
-            ctx: MCP context for logging
+            category: e.g. "OST_Walls".
+            type_name: Type name or part of it.
+            visible_in_view: Only elements visible in the active view.
+            bounding_box_min: Box corner in mm.
+            bounding_box_max: Opposite corner in mm.
+            max_elements: Cap on results (default 50).
         """
         data = {
             "category": category,
@@ -55,7 +50,6 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
         in a structured format suitable for analysis and reporting.
 
         Args:
-            ctx: MCP context for logging
         """
         response = await revit_get("/room_data/", ctx, timeout=LONG_TIMEOUT)
         return format_response(response)
@@ -65,15 +59,10 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
         categories: list[str] | None = None,
         ctx: Context = None,
     ) -> str:
-        """Get material quantities (areas and volumes) from the Revit model.
-
-        Returns aggregated material data across all elements, optionally filtered
-        by category. Useful for quantity takeoffs and cost estimation.
+        """Material areas and volumes, for take-offs.
 
         Args:
-            categories: List of categories to include, e.g. ["OST_Walls", "OST_Floors"]
-                (optional, defaults to all categories)
-            ctx: MCP context for logging
+            categories: e.g. ["OST_Walls"] (default: all).
         """
         data = {"categories": categories}
         response = await revit_post("/material_quantities/", data, ctx, timeout=LONG_TIMEOUT)
@@ -89,7 +78,6 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
         doors, windows, floors, etc. Useful for progress tracking and model health checks.
 
         Args:
-            ctx: MCP context for logging
         """
         response = await revit_get("/model_statistics/", ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

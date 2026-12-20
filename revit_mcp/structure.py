@@ -194,7 +194,7 @@ def register_structure_routes(api):
                     # Validate non-zero length
                     length = start.DistanceTo(end)
                     if length < 0.001:
-                        logger.warning("Beam has zero length, skipping")
+                        errors.append("Element {}: start and end points are the same".format(idx))
                         continue
 
                     # Find the beam type

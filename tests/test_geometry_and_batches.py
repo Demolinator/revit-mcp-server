@@ -123,19 +123,19 @@ def test_place_families_places_all_and_reports_partial_failures():
     assert len(calls) == 3
     assert calls[0]["properties"] == {"Height": 9000}
     assert calls[2]["location"] == {"x": 1.0, "y": 2.0, "z": 300.0} and calls[2]["rotation"] == 90
-    assert out.startswith("Placed 2 of 3") and "#1 Fixed: No wall within 1000 mm" in out
+    assert out.startswith("2 of 3 placements done") and "#1 Fixed: No wall within 1000 mm" in out
 
 
 def test_place_families_raises_when_nothing_was_placed():
     server, _ = family_server(lambda i, d: {"error": "Family not found"})
-    with pytest.raises(ToolError, match="none of the 2 instance"):
+    with pytest.raises(ToolError, match="none of the 2 placements"):
         run(server.call_tool("place_families", {"instances": [
             {"family_name": "Nope", "x": 0, "y": 0}, {"family_name": "Nope", "x": 1, "y": 1}]}))
 
 
 def test_place_families_stops_when_revit_is_unreachable():
     server, calls = family_server(lambda i, d: "Error: Revit is not responding")
-    with pytest.raises(ToolError, match="Stopped after placing 0 of 3"):
+    with pytest.raises(ToolError, match="Stopped after 0 of 3 placements"):
         run(server.call_tool("place_families", {"instances": [
             {"family_name": "Desk", "x": i, "y": 0} for i in range(3)]}))
     assert len(calls) == 1
@@ -165,3 +165,55 @@ def test_design_prompt_includes_the_brief():
     result = run(main.mcp.get_prompt("design-building", {"brief": "a round library", "storeys": "3"}))
     body = result.messages[0].content.text
     assert "a round library" in body and "Storeys: 3" in body
+
+
+def test_create_rooms_batches_and_lists_failures():
+    sent = []
+
+    async def fake_post(path, data, ctx=None, timeout=None):
+        sent.append((path, data))
+        if data["location"]["x"] < 0:
+            return {"error": "Location is not inside an enclosed area"}
+        return {"status": "success", "message": "Created", "room_id": 7}
+
+    server = FastMCP("t")
+    from tools.room_tools import register_room_tools
+    register_room_tools(server, None, fake_post)
+    out = text(run(server.call_tool("create_rooms", {"rooms": [
+        {"level_name": "L1", "location": {"x": 1, "y": 1}, "name": "Hall", "number": "1"},
+        {"level_name": "L1", "location": {"x": -1, "y": 1}, "name": "Void"}]})))
+    assert sent[0] == ("/create_room/", {"level_name": "L1", "location": {"x": 1.0, "y": 1.0},
+                                          "name": "Hall", "number": "1"})
+    assert out.startswith("1 of 2 rooms done") and "#1 Void: Location is not inside" in out
+
+
+def test_results_drop_empty_values_to_save_tokens():
+    from tools.utils import format_response
+    out = format_response({"status": "success", "message": "ok",
+                           "elements": [{"id": 1, "name": "", "host": None, "count": 0, "flag": False}]})
+    assert out == 'ok\n{"elements":[{"id":1,"count":0,"flag":false}]}'
+
+
+def test_optional_arguments_accept_explicit_null():
+    """Issue #24: clients that send null for an optional argument must not be rejected."""
+    seen = {}
+
+    async def fake_get(path, ctx=None, timeout=None, params=None):
+        seen["params"] = params
+        return {"status": "success", "message": "ok"}
+
+    server = FastMCP("t")
+    from tools.view_tools import register_view_tools
+    register_view_tools(server, fake_get, None, None)
+    run(server.call_tool("get_current_view_elements", {"category": None}))
+    assert "category" not in seen["params"]
+
+
+def test_tool_schemas_are_compact():
+    """Schema titles and null defaults are stripped; the whole list stays small."""
+    import json
+    tools = run(main.mcp.list_tools())
+    blob = json.dumps([t.model_dump(exclude_none=True, mode="json") for t in tools])
+    schemas = json.dumps([t.inputSchema for t in tools])
+    assert '"title"' not in schemas.replace('"title_block_name"', "")
+    assert len(blob) < 40000, len(blob)

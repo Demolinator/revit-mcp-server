@@ -12,7 +12,7 @@ Usage:
     uv run main.py --combined          # streamable HTTP and SSE together
 
 Environment:
-    REVIT_HOST  host running Revit + pyRevit Routes   (default: localhost)
+    REVIT_HOST  host running Revit + pyRevit Routes   (default: 127.0.0.1)
     REVIT_PORT  pyRevit Routes port                   (default: 48884)
     MCP_HOST    bind address for --http/--sse modes   (default: 127.0.0.1)
     MCP_PORT    port for --http/--sse modes           (default: 8000)
@@ -37,7 +37,10 @@ from mcp.server.fastmcp import FastMCP, Image
 
 from http_guard import HTTPGuard, allowed_hosts, check_startup
 
-REVIT_HOST = os.environ.get("REVIT_HOST", "localhost")
+# 127.0.0.1, not "localhost": on Windows "localhost" tries IPv6 ::1 first, and
+# pyRevit Routes listens on IPv4 only, so every request waited ~2 s for the
+# refused IPv6 attempt before falling back (measured: 2.04 s vs 0.006 s).
+REVIT_HOST = os.environ.get("REVIT_HOST", "127.0.0.1")
 REVIT_PORT = int(os.environ.get("REVIT_PORT", "48884"))
 MCP_HOST = os.environ.get("MCP_HOST", "127.0.0.1")
 MCP_PORT = int(os.environ.get("MCP_PORT", "8000"))
@@ -192,7 +195,10 @@ class RevitClient(object):
             return result
         encoded = result.get("image_data") if isinstance(result, dict) else None
         if not encoded:
-            return "Error: {}".format(result.get("error") if isinstance(result, dict) else result)
+            if isinstance(result, dict):   # keep the route's hints (available_views, ...)
+                from tools.utils import format_response
+                return format_response(result)
+            return "Error: {}".format(result)
         return Image(data=base64.b64decode(encoded), format="png")
 
 

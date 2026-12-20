@@ -18,19 +18,13 @@ def register_colors_tools(mcp, revit_get, revit_post):
         custom_colors: Optional[List[str]] = None,
         ctx: Context = None,
     ) -> str:
-        """Color elements of a category in the active view by a parameter's value.
-
-        Every distinct value gets its own color, which makes patterns (fire
-        ratings, departments, levels, types…) visible at a glance.
+        """Colour a category's elements in the active view by a parameter's value.
 
         Args:
-            category_name: Revit category, e.g. "Walls", "Rooms", "Doors".
-            parameter_name: Parameter to color by; list_category_parameters
-                shows the options.
-            use_gradient: Blend colors along a gradient instead of using
-                distinct colors (best for numeric parameters).
-            custom_colors: Optional hex colors to use in order, e.g.
-                ["#FF0000", "#00AA00"].
+            category_name: e.g. "Walls", "Rooms".
+            parameter_name: list_category_parameters shows the options.
+            use_gradient: Blend along a gradient (numeric parameters).
+            custom_colors: Hex colours in order, e.g. ["#FF0000", "#00AA00"].
         """
         payload = {
             "category_name": category_name,

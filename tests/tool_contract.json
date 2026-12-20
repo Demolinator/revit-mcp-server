@@ -3,22 +3,16 @@
   "$defs": {
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -26,7 +20,6 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    }
   },
@@ -39,8 +32,7 @@
      {
       "type": "null"
      }
-    ],
-    "default": null
+    ]
    },
    "bounding_box_min": {
     "anyOf": [
@@ -50,57 +42,39 @@
      {
       "type": "null"
      }
-    ],
-    "default": null
+    ]
    },
    "category": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Category"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "max_elements": {
     "default": 50,
-    "title": "Max Elements",
     "type": "integer"
    },
    "type_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Type Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "visible_in_view": {
     "default": false,
-    "title": "Visible In View",
     "type": "boolean"
    }
   },
-  "title": "ai_element_filterArguments",
   "type": "object"
  },
  "analyze_model_statistics": {
   "properties": {},
-  "title": "analyze_model_statisticsArguments",
   "type": "object"
  },
  "check_clashes": {
   "properties": {
    "max_clashes": {
     "default": 200,
-    "title": "Max Clashes",
     "type": "integer"
    },
    "set_a_categories": {
@@ -114,9 +88,7 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Set A Categories"
+    ]
    },
    "set_b_categories": {
     "anyOf": [
@@ -129,31 +101,25 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Set B Categories"
+    ]
    }
   },
-  "title": "check_clashesArguments",
   "type": "object"
  },
  "clear_colors": {
   "properties": {
    "category_name": {
-    "title": "Category Name",
     "type": "string"
    }
   },
   "required": [
    "category_name"
   ],
-  "title": "clear_colorsArguments",
   "type": "object"
  },
  "color_splash": {
   "properties": {
    "category_name": {
-    "title": "Category Name",
     "type": "string"
    },
    "custom_colors": {
@@ -167,17 +133,13 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Custom Colors"
+    ]
    },
    "parameter_name": {
-    "title": "Parameter Name",
     "type": "string"
    },
    "use_gradient": {
     "default": false,
-    "title": "Use Gradient",
     "type": "boolean"
    }
   },
@@ -185,29 +147,22 @@
    "category_name",
    "parameter_name"
   ],
-  "title": "color_splashArguments",
   "type": "object"
  },
  "create_detail_line": {
   "$defs": {
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -215,7 +170,6 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    }
   },
@@ -224,38 +178,25 @@
     "$ref": "#/$defs/Point"
    },
    "line_style": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Line Style"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "start_point": {
     "$ref": "#/$defs/Point"
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "start_point",
    "end_point"
   ],
-  "title": "create_detail_lineArguments",
   "type": "object"
  },
  "create_dimensions": {
@@ -266,43 +207,34 @@
      "linear",
      "aligned"
     ],
-    "title": "Dimension Type",
     "type": "string"
    },
    "element_ids": {
     "items": {
      "type": "integer"
     },
-    "title": "Element Ids",
     "type": "array"
    }
   },
   "required": [
    "element_ids"
   ],
-  "title": "create_dimensionsArguments",
   "type": "object"
  },
  "create_duct": {
   "$defs": {
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -310,95 +242,57 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    }
   },
   "properties": {
    "diameter": {
-    "anyOf": [
-     {
-      "type": "number"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Diameter"
+    "type": [
+     "number",
+     "null"
+    ]
    },
    "duct_type": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Duct Type"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "end_point": {
     "$ref": "#/$defs/Point"
    },
    "height": {
-    "anyOf": [
-     {
-      "type": "number"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Height"
+    "type": [
+     "number",
+     "null"
+    ]
    },
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "start_point": {
     "$ref": "#/$defs/Point"
    },
    "system_type": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "System Type"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "width": {
-    "anyOf": [
-     {
-      "type": "number"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Width"
+    "type": [
+     "number",
+     "null"
+    ]
    }
   },
   "required": [
    "start_point",
    "end_point"
   ],
-  "title": "create_ductArguments",
   "type": "object"
  },
  "create_grid": {
@@ -410,17 +304,10 @@
       "$ref": "#/$defs/Point"
      },
      "name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Grid name, e.g. \"A\" or \"1\" (auto-named if omitted)",
-      "title": "Name"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "start_point": {
       "$ref": "#/$defs/Point"
@@ -430,27 +317,20 @@
      "start_point",
      "end_point"
     ],
-    "title": "GridSpec",
     "type": "object"
    },
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -458,7 +338,6 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    }
   },
@@ -467,14 +346,12 @@
     "items": {
      "$ref": "#/$defs/GridSpec"
     },
-    "title": "Grids",
     "type": "array"
    }
   },
   "required": [
    "grids"
   ],
-  "title": "create_gridArguments",
   "type": "object"
  },
  "create_level": {
@@ -483,28 +360,18 @@
     "additionalProperties": false,
     "properties": {
      "elevation": {
-      "description": "Elevation in mm from the project origin",
-      "title": "Elevation",
       "type": "number"
      },
      "name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Level name, e.g. \"Level 2\" (auto-named if omitted)",
-      "title": "Name"
+      "type": [
+       "string",
+       "null"
+      ]
      }
     },
     "required": [
      "elevation"
     ],
-    "title": "LevelSpec",
     "type": "object"
    }
   },
@@ -513,14 +380,12 @@
     "items": {
      "$ref": "#/$defs/LevelSpec"
     },
-    "title": "Levels",
     "type": "array"
    }
   },
   "required": [
    "levels"
   ],
-  "title": "create_levelArguments",
   "type": "object"
  },
  "create_line_based_element": {
@@ -534,7 +399,6 @@
        "wall",
        "beam"
       ],
-      "title": "Element Type",
       "type": "string"
      },
      "end_point": {
@@ -549,23 +413,13 @@
        {
         "type": "null"
        }
-      ],
-      "default": null,
-      "description": "Wall height in mm (default 3000)",
-      "title": "Height"
+      ]
      },
      "level_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Base level; defaults to the first level",
-      "title": "Level Name"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "mid_point": {
       "anyOf": [
@@ -576,63 +430,35 @@
         "type": "null"
        }
       ],
-      "default": null,
-      "description": "Makes the element a circular arc through this point (mm). Any point on the arc between start and end. For a full circle use two half-circle arcs"
+      "description": "Point on the arc: makes it curved"
      },
      "name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Label for your own reference",
-      "title": "Name"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "offset": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Base offset from the level in mm (default 0)",
-      "title": "Offset"
+      "type": [
+       "number",
+       "null"
+      ]
      },
      "start_point": {
       "$ref": "#/$defs/Point"
      },
      "structural": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Mark as structural (default false)",
-      "title": "Structural"
+      "type": [
+       "boolean",
+       "null"
+      ]
      },
      "type_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Family type, e.g. \"Generic - 200mm\"",
-      "title": "Type Name"
+      "description": "e.g. \"Generic - 200mm\"",
+      "type": [
+       "string",
+       "null"
+      ]
      }
     },
     "required": [
@@ -640,27 +466,20 @@
      "start_point",
      "end_point"
     ],
-    "title": "LineElement",
     "type": "object"
    },
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -668,7 +487,6 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    }
   },
@@ -677,14 +495,12 @@
     "items": {
      "$ref": "#/$defs/LineElement"
     },
-    "title": "Elements",
     "type": "array"
    }
   },
   "required": [
    "elements"
   ],
-  "title": "create_line_based_elementArguments",
   "type": "object"
  },
  "create_mep_system": {
@@ -700,16 +516,12 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Element Ids"
+    ]
    },
    "system_name": {
-    "title": "System Name",
     "type": "string"
    },
    "system_type": {
-    "title": "System Type",
     "type": "string"
    }
   },
@@ -717,29 +529,22 @@
    "system_type",
    "system_name"
   ],
-  "title": "create_mep_systemArguments",
   "type": "object"
  },
  "create_pipe": {
   "$defs": {
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -747,87 +552,57 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    }
   },
   "properties": {
    "diameter": {
-    "anyOf": [
-     {
-      "type": "number"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Diameter"
+    "type": [
+     "number",
+     "null"
+    ]
    },
    "end_point": {
     "$ref": "#/$defs/Point"
    },
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "pipe_type": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Pipe Type"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "start_point": {
     "$ref": "#/$defs/Point"
    },
    "system_type": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "System Type"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "start_point",
    "end_point"
   ],
-  "title": "create_pipeArguments",
   "type": "object"
  },
  "create_room": {
   "$defs": {
    "Point2D": {
     "additionalProperties": false,
-    "description": "A plan location in millimetres.",
+    "description": "Plan point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      }
     },
@@ -835,70 +610,49 @@
      "x",
      "y"
     ],
-    "title": "Point2D",
     "type": "object"
    }
   },
   "properties": {
    "level_name": {
-    "title": "Level Name",
     "type": "string"
    },
    "location": {
     "$ref": "#/$defs/Point2D"
    },
    "name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "number": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Number"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "level_name",
    "location"
   ],
-  "title": "create_roomArguments",
   "type": "object"
  },
  "create_room_separation": {
   "$defs": {
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -906,7 +660,6 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    },
    "SeparationLine": {
@@ -923,53 +676,101 @@
      "start_point",
      "end_point"
     ],
-    "title": "SeparationLine",
     "type": "object"
    }
   },
   "properties": {
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "lines": {
     "items": {
      "$ref": "#/$defs/SeparationLine"
     },
-    "title": "Lines",
     "type": "array"
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "lines"
   ],
-  "title": "create_room_separationArguments",
+  "type": "object"
+ },
+ "create_rooms": {
+  "$defs": {
+   "Point2D": {
+    "additionalProperties": false,
+    "description": "Plan point in mm.",
+    "properties": {
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "type": "object"
+   },
+   "RoomSpec": {
+    "additionalProperties": false,
+    "description": "Room; location (mm) inside an enclosed area.",
+    "properties": {
+     "level_name": {
+      "type": "string"
+     },
+     "location": {
+      "$ref": "#/$defs/Point2D"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "number": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "level_name",
+     "location"
+    ],
+    "type": "object"
+   }
+  },
+  "properties": {
+   "rooms": {
+    "items": {
+     "$ref": "#/$defs/RoomSpec"
+    },
+    "maxItems": 500,
+    "minItems": 1,
+    "type": "array"
+   }
+  },
+  "required": [
+   "rooms"
+  ],
   "type": "object"
  },
  "create_schedule": {
   "properties": {
    "category": {
-    "title": "Category",
     "type": "string"
    },
    "fields": {
@@ -983,141 +784,90 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Fields"
+    ]
    },
    "schedule_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Schedule Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "category"
   ],
-  "title": "create_scheduleArguments",
   "type": "object"
  },
  "create_sheet": {
   "properties": {
    "sheet_name": {
     "default": "Unnamed Sheet",
-    "title": "Sheet Name",
     "type": "string"
    },
    "sheet_number": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Sheet Number"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "title_block_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Title Block Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
-  "title": "create_sheetArguments",
   "type": "object"
  },
  "create_structural_framing": {
   "$defs": {
    "FramingElement": {
     "additionalProperties": false,
-    "description": "A structural beam between two points; z is an offset from the level.",
+    "description": "Beam; z is an offset from the level.",
     "properties": {
      "end_point": {
       "$ref": "#/$defs/Point"
      },
      "level_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Reference level; defaults to the lowest",
-      "title": "Level Name"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Label for your own reference",
-      "title": "Name"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "start_point": {
       "$ref": "#/$defs/Point"
      },
      "type_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Beam type, e.g. \"W12X26\"",
-      "title": "Type Name"
+      "type": [
+       "string",
+       "null"
+      ]
      }
     },
     "required": [
      "start_point",
      "end_point"
     ],
-    "title": "FramingElement",
     "type": "object"
    },
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -1125,7 +875,6 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    }
   },
@@ -1134,36 +883,28 @@
     "items": {
      "$ref": "#/$defs/FramingElement"
     },
-    "title": "Elements",
     "type": "array"
    }
   },
   "required": [
    "elements"
   ],
-  "title": "create_structural_framingArguments",
   "type": "object"
  },
  "create_surface_based_element": {
   "$defs": {
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -1171,25 +912,18 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    },
    "Segment": {
     "additionalProperties": false,
-    "description": "One edge of a boundary loop: straight, or an arc through `mid`.",
+    "description": "Boundary edge.",
     "properties": {
      "defines_slope": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Roofs with a slope only: false makes this edge a gable end instead of a sloped eave (default true)",
-      "title": "Defines Slope"
+      "description": "Sloped roofs: false = gable end",
+      "type": [
+       "boolean",
+       "null"
+      ]
      },
      "mid": {
       "anyOf": [
@@ -1200,8 +934,7 @@
         "type": "null"
        }
       ],
-      "default": null,
-      "description": "Makes this edge a circular arc through this point (mm). A circle is two half-circle segments"
+      "description": "Point on the arc: makes the edge curved"
      },
      "p0": {
       "$ref": "#/$defs/Point"
@@ -1214,20 +947,18 @@
      "p0",
      "p1"
     ],
-    "title": "Segment",
     "type": "object"
    },
    "SurfaceElement": {
     "additionalProperties": false,
-    "description": "A floor, roof or ceiling bounded by a closed loop of segments.",
+    "description": "Floor, roof or ceiling.",
     "properties": {
      "boundary": {
-      "description": "Closed loop: each segment's p1 is the next one's p0, and the last p1 equals the first p0. At least 3 segments, or 2 when at least one is an arc",
+      "description": "Closed loop, each p1 = next p0",
       "items": {
        "$ref": "#/$defs/Segment"
       },
       "minItems": 2,
-      "title": "Boundary",
       "type": "array"
      },
      "element_type": {
@@ -1236,47 +967,25 @@
        "roof",
        "ceiling"
       ],
-      "title": "Element Type",
       "type": "string"
      },
      "level_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Host level; defaults to the first level",
-      "title": "Level Name"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Label for your own reference",
-      "title": "Name"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "offset": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Offset from the level in mm (default 0)",
-      "title": "Offset"
+      "type": [
+       "number",
+       "null"
+      ]
      },
      "slope": {
       "anyOf": [
@@ -1289,29 +998,19 @@
         "type": "null"
        }
       ],
-      "default": null,
-      "description": "Roofs only: pitch in degrees for every edge (a hip roof; steep slopes on small footprints make spires and cones). Mark gable ends with defines_slope=false",
-      "title": "Slope"
+      "description": "Roofs: pitch, degrees"
      },
      "type_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Floor/roof/ceiling type name",
-      "title": "Type Name"
+      "type": [
+       "string",
+       "null"
+      ]
      }
     },
     "required": [
      "element_type",
      "boundary"
     ],
-    "title": "SurfaceElement",
     "type": "object"
    }
   },
@@ -1320,36 +1019,28 @@
     "items": {
      "$ref": "#/$defs/SurfaceElement"
     },
-    "title": "Elements",
     "type": "array"
    }
   },
   "required": [
    "elements"
   ],
-  "title": "create_surface_based_elementArguments",
   "type": "object"
  },
  "create_view": {
   "$defs": {
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -1357,31 +1048,27 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    },
    "SectionBox": {
     "additionalProperties": false,
     "properties": {
      "depth": {
-      "description": "How far the view looks past the cut, in mm",
+      "description": "View depth past the cut",
       "exclusiveMinimum": 0,
-      "title": "Depth",
       "type": "number"
      },
      "direction": {
       "$ref": "#/$defs/Vector",
-      "description": "Viewing direction, e.g. {\"y\": 1} looks north"
+      "description": "Looking direction, e.g. {\"y\": 1} = north"
      },
      "height": {
-      "description": "Section height in mm",
       "exclusiveMinimum": 0,
-      "title": "Height",
       "type": "number"
      },
      "origin": {
       "$ref": "#/$defs/Point",
-      "description": "Centre of the cut (mm)"
+      "description": "Centre of the cut"
      },
      "up": {
       "$ref": "#/$defs/Vector",
@@ -1389,13 +1076,10 @@
        "x": 0.0,
        "y": 0.0,
        "z": 1.0
-      },
-      "description": "Up direction (default +Z)"
+      }
      },
      "width": {
-      "description": "Section width in mm",
       "exclusiveMinimum": 0,
-      "title": "Width",
       "type": "number"
      }
     },
@@ -1406,48 +1090,36 @@
      "height",
      "depth"
     ],
-    "title": "SectionBox",
     "type": "object"
    },
    "Vector": {
     "additionalProperties": false,
-    "description": "A direction or displacement; x/y/z in mm for displacements.",
+    "description": "Vector (mm for displacements).",
     "properties": {
      "x": {
       "default": 0.0,
-      "title": "X",
       "type": "number"
      },
      "y": {
       "default": 0.0,
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "title": "Z",
       "type": "number"
      }
     },
-    "title": "Vector",
     "type": "object"
    }
   },
   "properties": {
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "name": {
-    "title": "Name",
     "type": "string"
    },
    "section_box": {
@@ -1458,11 +1130,9 @@
      {
       "type": "null"
      }
-    ],
-    "default": null
+    ]
    },
    "view_type": {
-    "title": "View Type",
     "type": "string"
    }
   },
@@ -1470,7 +1140,6 @@
    "view_type",
    "name"
   ],
-  "title": "create_viewArguments",
   "type": "object"
  },
  "delete_elements": {
@@ -1479,151 +1148,113 @@
     "items": {
      "type": "integer"
     },
-    "title": "Element Ids",
     "type": "array"
    }
   },
   "required": [
    "element_ids"
   ],
-  "title": "delete_elementsArguments",
   "type": "object"
  },
  "execute_revit_code": {
   "properties": {
    "code": {
-    "title": "Code",
     "type": "string"
    },
    "description": {
     "default": "Code execution",
-    "title": "Description",
     "type": "string"
    }
   },
   "required": [
    "code"
   ],
-  "title": "execute_revit_codeArguments",
   "type": "object"
  },
  "export_document": {
   "properties": {
    "format": {
     "default": "pdf",
-    "title": "Format",
     "type": "string"
    },
    "resolution": {
     "default": 300,
-    "title": "Resolution",
     "type": "integer"
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
-  "title": "export_documentArguments",
   "type": "object"
  },
  "export_ifc": {
   "properties": {
    "export_base_quantities": {
     "default": true,
-    "title": "Export Base Quantities",
     "type": "boolean"
    },
    "file_path": {
-    "title": "File Path",
     "type": "string"
    },
    "ifc_version": {
     "default": "IFC2x3",
-    "title": "Ifc Version",
     "type": "string"
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "file_path"
   ],
-  "title": "export_ifcArguments",
   "type": "object"
  },
  "export_room_data": {
   "properties": {},
-  "title": "export_room_dataArguments",
   "type": "object"
  },
  "get_current_view_elements": {
   "properties": {
    "category": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Category"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "limit": {
     "default": 200,
-    "title": "Limit",
     "type": "integer"
    },
    "offset": {
     "default": 0,
-    "title": "Offset",
     "type": "integer"
    }
   },
-  "title": "get_current_view_elementsArguments",
   "type": "object"
  },
  "get_current_view_info": {
   "properties": {},
-  "title": "get_current_view_infoArguments",
   "type": "object"
  },
  "get_element_properties": {
   "properties": {
    "element_id": {
-    "title": "Element Id",
     "type": "integer"
    },
    "include_type_params": {
     "default": true,
-    "title": "Include Type Params",
     "type": "boolean"
    }
   },
   "required": [
    "element_id"
   ],
-  "title": "get_element_propertiesArguments",
   "type": "object"
  },
  "get_material_quantities": {
@@ -1639,62 +1270,48 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Categories"
+    ]
    }
   },
-  "title": "get_material_quantitiesArguments",
   "type": "object"
  },
  "get_revit_model_info": {
   "properties": {},
-  "title": "get_revit_model_infoArguments",
   "type": "object"
  },
  "get_revit_status": {
   "properties": {},
-  "title": "get_revit_statusArguments",
   "type": "object"
  },
  "get_revit_view": {
   "properties": {
    "view_name": {
-    "title": "View Name",
     "type": "string"
    }
   },
   "required": [
    "view_name"
   ],
-  "title": "get_revit_viewArguments",
   "type": "object"
  },
  "get_selected_elements": {
   "properties": {},
-  "title": "get_selected_elementsArguments",
   "type": "object"
  },
  "link_file": {
   "$defs": {
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -1702,18 +1319,15 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    }
   },
   "properties": {
    "file_path": {
-    "title": "File Path",
     "type": "string"
    },
    "mode": {
     "default": "link",
-    "title": "Mode",
     "type": "string"
    },
    "position": {
@@ -1724,84 +1338,66 @@
      {
       "type": "null"
      }
-    ],
-    "default": null
+    ]
    }
   },
   "required": [
    "file_path"
   ],
-  "title": "link_fileArguments",
   "type": "object"
  },
  "list_category_parameters": {
   "properties": {
    "category_name": {
-    "title": "Category Name",
     "type": "string"
    }
   },
   "required": [
    "category_name"
   ],
-  "title": "list_category_parametersArguments",
   "type": "object"
  },
  "list_families": {
   "properties": {
    "contains": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Contains"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "limit": {
     "default": 50,
-    "title": "Limit",
     "type": "integer"
    }
   },
-  "title": "list_familiesArguments",
   "type": "object"
  },
  "list_family_categories": {
   "properties": {},
-  "title": "list_family_categoriesArguments",
   "type": "object"
  },
  "list_levels": {
   "properties": {},
-  "title": "list_levelsArguments",
   "type": "object"
  },
  "list_revit_views": {
   "properties": {},
-  "title": "list_revit_viewsArguments",
   "type": "object"
  },
  "load_family": {
   "properties": {
    "file_path": {
-    "title": "File Path",
     "type": "string"
    }
   },
   "required": [
    "file_path"
   ],
-  "title": "load_familyArguments",
   "type": "object"
  },
  "modify_element": {
   "properties": {
    "element_id": {
-    "title": "Element Id",
     "type": "integer"
    },
    "parameters": {
@@ -1821,7 +1417,6 @@
       }
      ]
     },
-    "title": "Parameters",
     "type": "object"
    }
   },
@@ -1829,32 +1424,22 @@
    "element_id",
    "parameters"
   ],
-  "title": "modify_elementArguments",
   "type": "object"
  },
  "place_families": {
   "$defs": {
    "Placement": {
     "additionalProperties": false,
-    "description": "One family instance to place.",
+    "description": "Family instance; mm, degrees.",
     "properties": {
      "family_name": {
-      "description": "Family name as list_families gives it, e.g. \"Desk\"",
-      "title": "Family Name",
       "type": "string"
      },
      "level_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Level to place on",
-      "title": "Level Name"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "properties": {
       "anyOf": [
@@ -1881,43 +1466,27 @@
         "type": "null"
        }
       ],
-      "default": null,
-      "description": "Instance parameters to set, e.g. {\"Height\": 9000} (lengths in mm)",
-      "title": "Properties"
+      "description": "e.g. {\"Height\": 9000}"
      },
      "rotation": {
       "default": 0.0,
-      "description": "Rotation about the vertical axis, degrees",
-      "title": "Rotation",
       "type": "number"
      },
      "type_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Type within the family; first type if omitted",
-      "title": "Type Name"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "x": {
-      "description": "X in mm",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in mm",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Height above the level in mm",
-      "title": "Z",
+      "description": "Above the level",
       "type": "number"
      }
     },
@@ -1926,7 +1495,6 @@
      "x",
      "y"
     ],
-    "title": "Placement",
     "type": "object"
    }
   },
@@ -1937,33 +1505,24 @@
     },
     "maxItems": 500,
     "minItems": 1,
-    "title": "Instances",
     "type": "array"
    }
   },
   "required": [
    "instances"
   ],
-  "title": "place_familiesArguments",
   "type": "object"
  },
  "place_family": {
   "properties": {
    "family_name": {
-    "title": "Family Name",
     "type": "string"
    },
    "level_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Level Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "properties": {
     "anyOf": [
@@ -1974,97 +1533,71 @@
      {
       "type": "null"
      }
-    ],
-    "default": null,
-    "title": "Properties"
+    ]
    },
    "rotation": {
     "default": 0.0,
-    "title": "Rotation",
     "type": "number"
    },
    "type_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Type Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "x": {
     "default": 0.0,
-    "title": "X",
     "type": "number"
    },
    "y": {
     "default": 0.0,
-    "title": "Y",
     "type": "number"
    },
    "z": {
     "default": 0.0,
-    "title": "Z",
     "type": "number"
    }
   },
   "required": [
    "family_name"
   ],
-  "title": "place_familyArguments",
   "type": "object"
  },
  "save_document": {
   "properties": {
    "file_path": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "File Path"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "overwrite": {
     "default": false,
-    "title": "Overwrite",
     "type": "boolean"
    }
   },
-  "title": "save_documentArguments",
   "type": "object"
  },
  "set_active_view": {
   "properties": {
    "view_name": {
-    "title": "View Name",
     "type": "string"
    }
   },
   "required": [
    "view_name"
   ],
-  "title": "set_active_viewArguments",
   "type": "object"
  },
  "set_parameter": {
   "properties": {
    "element_id": {
-    "title": "Element Id",
     "type": "integer"
    },
    "parameter_name": {
-    "title": "Parameter Name",
     "type": "string"
    },
    "value": {
-    "title": "Value",
     "type": "string"
    }
   },
@@ -2073,23 +1606,18 @@
    "parameter_name",
    "value"
   ],
-  "title": "set_parameterArguments",
   "type": "object"
  },
  "tag_elements": {
   "$defs": {
    "Point2D": {
     "additionalProperties": false,
-    "description": "A plan location in millimetres.",
+    "description": "Plan point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      }
     },
@@ -2097,21 +1625,18 @@
      "x",
      "y"
     ],
-    "title": "Point2D",
     "type": "object"
    }
   },
   "properties": {
    "add_leader": {
     "default": false,
-    "title": "Add Leader",
     "type": "boolean"
    },
    "element_ids": {
     "items": {
      "type": "integer"
     },
-    "title": "Element Ids",
     "type": "array"
    },
    "offset": {
@@ -2122,66 +1647,43 @@
      {
       "type": "null"
      }
-    ],
-    "default": null
+    ]
    },
    "orientation": {
     "default": "horizontal",
-    "title": "Orientation",
     "type": "string"
    },
    "tag_type_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Tag Type Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "view_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "View Name"
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "element_ids"
   ],
-  "title": "tag_elementsArguments",
   "type": "object"
  },
  "tag_walls": {
   "properties": {
    "tag_type_name": {
-    "anyOf": [
-     {
-      "type": "string"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Tag Type Name"
+    "type": [
+     "string",
+     "null"
+    ]
    },
    "use_leader": {
     "default": false,
-    "title": "Use Leader",
     "type": "boolean"
    }
   },
-  "title": "tag_wallsArguments",
   "type": "object"
  },
  "transform_elements": {
@@ -2191,38 +1693,30 @@
     "properties": {
      "normal": {
       "$ref": "#/$defs/Vector",
-      "description": "Plane normal, e.g. {\"x\": 1} mirrors across a plane parallel to the Y axis"
+      "description": "e.g. {\"x\": 1} mirrors across a north-south plane"
      },
      "origin": {
-      "$ref": "#/$defs/Point",
-      "description": "A point on the mirror plane (mm)"
+      "$ref": "#/$defs/Point"
      }
     },
     "required": [
      "origin",
      "normal"
     ],
-    "title": "MirrorPlane",
     "type": "object"
    },
    "Point": {
     "additionalProperties": false,
-    "description": "A point in millimetres, project coordinates.",
+    "description": "Point in mm.",
     "properties": {
      "x": {
-      "description": "X in millimetres",
-      "title": "X",
       "type": "number"
      },
      "y": {
-      "description": "Y in millimetres",
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "description": "Z in millimetres (default 0)",
-      "title": "Z",
       "type": "number"
      }
     },
@@ -2230,45 +1724,34 @@
      "x",
      "y"
     ],
-    "title": "Point",
     "type": "object"
    },
    "Vector": {
     "additionalProperties": false,
-    "description": "A direction or displacement; x/y/z in mm for displacements.",
+    "description": "Vector (mm for displacements).",
     "properties": {
      "x": {
       "default": 0.0,
-      "title": "X",
       "type": "number"
      },
      "y": {
       "default": 0.0,
-      "title": "Y",
       "type": "number"
      },
      "z": {
       "default": 0.0,
-      "title": "Z",
       "type": "number"
      }
     },
-    "title": "Vector",
     "type": "object"
    }
   },
   "properties": {
    "angle": {
-    "anyOf": [
-     {
-      "type": "number"
-     },
-     {
-      "type": "null"
-     }
-    ],
-    "default": null,
-    "title": "Angle"
+    "type": [
+     "number",
+     "null"
+    ]
    },
    "axis_point": {
     "anyOf": [
@@ -2278,14 +1761,12 @@
      {
       "type": "null"
      }
-    ],
-    "default": null
+    ]
    },
    "element_ids": {
     "items": {
      "type": "integer"
     },
-    "title": "Element Ids",
     "type": "array"
    },
    "mirror_plane": {
@@ -2296,11 +1777,9 @@
      {
       "type": "null"
      }
-    ],
-    "default": null
+    ]
    },
    "operation": {
-    "title": "Operation",
     "type": "string"
    },
    "vector": {
@@ -2311,15 +1790,13 @@
      {
       "type": "null"
      }
-    ],
-    "default": null
+    ]
    }
   },
   "required": [
    "element_ids",
    "operation"
   ],
-  "title": "transform_elementsArguments",
   "type": "object"
  }
 }

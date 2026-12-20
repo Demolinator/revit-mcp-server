@@ -16,18 +16,11 @@ def register_annotation_tools(mcp, revit_get, revit_post, revit_image=None):
         dimension_type: Literal["linear", "aligned"] = "linear",
         ctx: Context = None,
     ) -> str:
-        """Create dimension annotations for elements in the current view.
-
-        Automatically dimensions the specified elements. Works in plan, section,
-        and elevation views. The dimension line is placed at an offset from the
-        elements for readability.
+        """Dimension elements in the active view.
 
         Args:
-            element_ids: List of element IDs to dimension
-            dimension_type: "linear" (along the view's horizontal or vertical axis)
-                or "aligned" (parallel to the line between the first and last element)
-                (defaults to "linear")
-            ctx: MCP context for logging
+            element_ids: Elements to dimension (walls, grids, family instances).
+            dimension_type: "linear" (view axis) or "aligned" (first to last element).
         """
         data = {"element_ids": element_ids, "dimension_type": dimension_type}
         response = await revit_post("/create_dimensions/", data, ctx)
@@ -39,15 +32,11 @@ def register_annotation_tools(mcp, revit_get, revit_post, revit_image=None):
         tag_type_name: str | None = None,
         ctx: Context = None,
     ) -> str:
-        """Tag all untagged walls in the current Revit view.
-
-        Places wall tags on every wall visible in the active view that doesn't
-        already have a tag. Tags are centered on each wall segment.
+        """Tag every untagged wall in the active view.
 
         Args:
-            use_leader: Whether to show leader lines (defaults to False)
-            tag_type_name: Specific wall tag family type name (optional, uses first available)
-            ctx: MCP context for logging
+            use_leader: Draw leader lines.
+            tag_type_name: Wall tag type (default: first available).
         """
         data = {"use_leader": use_leader, "tag_type_name": tag_type_name}
         response = await revit_post("/tag_walls/", data, ctx)

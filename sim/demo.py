@@ -30,8 +30,8 @@ REPO = os.path.dirname(HERE)
 STATE = os.path.join(HERE, ".state")
 TOKEN_FILE = os.path.join(STATE, "token")
 OUTPUT = os.path.join(STATE, "output")
-REVIT = "http://localhost:48884/revit_mcp"
-SIM = "http://localhost:48884/sim"
+REVIT = "http://127.0.0.1:48884/revit_mcp"   # not localhost: ~2 s per call on Windows
+SIM = "http://127.0.0.1:48884/sim"
 
 
 def p(x, y, z=0):

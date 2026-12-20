@@ -16,15 +16,11 @@ def register_editing_tools(mcp, revit_get, revit_post, revit_image=None):
         element_ids: list[int],
         ctx: Context = None,
     ) -> str:
-        """Delete one or more elements from the Revit model.
-
-        Removes elements by their IDs. If a deleted element hosts other elements
-        (e.g., a wall with doors), the hosted elements are also deleted (cascade).
-        All deletions happen in a single transaction — if any fails, none are deleted.
+        """Delete elements by id in one transaction (all or none). Hosted elements
+        (doors in a deleted wall) go too.
 
         Args:
-            element_ids: List of Revit element IDs to delete
-            ctx: MCP context for logging
+            element_ids: Elements to delete.
         """
         data = {"element_ids": element_ids}
         response = await revit_post("/delete_elements/", data, ctx)
@@ -36,16 +32,11 @@ def register_editing_tools(mcp, revit_get, revit_post, revit_image=None):
         parameters: Dict[str, ParamValue],
         ctx: Context = None,
     ) -> str:
-        """Modify parameter values on a Revit element.
-
-        Changes one or more instance parameters on the specified element.
-        Returns old and new values for confirmation.
+        """Set several parameters on one element; returns old and new values.
 
         Args:
-            element_id: Revit element ID to modify
-            parameters: Dictionary of parameter name to new value pairs
-                e.g., {"Mark": "EW-01", "Comments": "Updated via MCP"}
-            ctx: MCP context for logging
+            element_id: Element id.
+            parameters: Name to value, e.g. {"Mark": "EW-01"}.
         """
         data = {"element_id": element_id, "parameters": parameters}
         response = await revit_post("/modify_element/", data, ctx)
@@ -62,7 +53,6 @@ def register_editing_tools(mcp, revit_get, revit_post, revit_image=None):
         is selected (not an error).
 
         Args:
-            ctx: MCP context for logging
         """
         response = await revit_get("/selected_elements/", ctx)
         return format_response(response)

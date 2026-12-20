@@ -17,18 +17,11 @@ def register_detail_tools(mcp, revit_get, revit_post, revit_image=None):
         line_style: str | None = None,
         ctx: Context = None,
     ) -> str:
-        """Create a detail line in a Revit view for annotation purposes.
-
-        Detail lines are view-specific 2D annotation elements. They only
-        appear in the view where they are created (unlike model lines).
-        Must be created in a plan, section, or detail view.
+        """Draw a 2D detail line (mm) in a plan, section or detail view.
 
         Args:
-            start_point: Start point {"x", "y", "z"} in mm
-            end_point: End point {"x", "y", "z"} in mm
-            view_name: Target view name (defaults to active view)
-            line_style: Line style name (e.g., "Medium Lines"). Uses default if omitted
-            ctx: MCP context for logging
+            view_name: Default: active view.
+            line_style: e.g. "Medium Lines".
         """
         data = {"start_point": dump_one(start_point), "end_point": dump_one(end_point)}
         if view_name is not None:

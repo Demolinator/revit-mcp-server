@@ -631,7 +631,9 @@ def color_elements_by_parameter(
                 break
 
         if not target_category:
-            return _error("Category '{}' not found".format(category_name), 404)
+            names = sorted(cat.Name for cat in categories if cat.CategoryType == DB.CategoryType.Model)
+            return _error("Category '{}' not found. Model categories include: {}".format(
+                category_name, ", ".join(names[:40])), 404)
 
         active_view = doc.ActiveView
         if active_view is None:
@@ -669,6 +671,13 @@ def color_elements_by_parameter(
             # Store raw value for sorting
             if display_value not in value_data:
                 value_data[display_value] = raw_value
+
+        # Nothing has the parameter: say so instead of colouring one "None" group
+        if list(parameter_groups.keys()) == ["None"] and not any(
+                element.LookupParameter(parameter_name) for element in elements[:50]):
+            names = sorted(set(p.Definition.Name for p in elements[0].Parameters))
+            return _error("No '{}' element has a parameter '{}'. Its parameters: {}".format(
+                category_name, parameter_name, ", ".join(names[:60])), 404)
 
         # Sort values properly based on their type and content
         def sort_key(display_value):

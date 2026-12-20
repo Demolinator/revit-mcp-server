@@ -17,17 +17,13 @@ def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
         view_name: str | None = None,
         ctx: Context = None,
     ) -> str:
-        """Export the Revit model to IFC format.
-
-        Creates an IFC file at the specified path. Optionally filter by view
-        to export only visible elements. Supports IFC2x3 and IFC4.
+        """Export the model to IFC.
 
         Args:
-            file_path: Output file path (must end in .ifc)
-            ifc_version: "IFC2x3" (default) or "IFC4"
-            export_base_quantities: Include IFC base quantities (default: true)
-            view_name: Export only elements visible in this view (optional)
-            ctx: MCP context for logging
+            file_path: Full local path ending in .ifc.
+            ifc_version: "IFC2x3" or "IFC4".
+            export_base_quantities: Include base quantities.
+            view_name: Export only what this view shows.
         """
         data = {
             "file_path": file_path,
@@ -46,16 +42,12 @@ def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
         position: Point | None = None,
         ctx: Context = None,
     ) -> str:
-        """Link or import an external file into the Revit model.
-
-        Supports DWG, DXF, DGN (CAD files) and RVT (Revit links).
-        Linked files maintain a live connection; imported files are embedded.
+        """Link (live) or import (embedded) a DWG, DXF, DGN, SAT, SKP, 3DM or RVT file.
 
         Args:
-            file_path: Path to the file (DWG, DXF, DGN, or RVT)
-            mode: "link" (default, maintains connection) or "import" (embeds copy)
-            position: Optional placement offset {"x", "y", "z"} in mm
-            ctx: MCP context for logging
+            file_path: Full local path.
+            mode: "link" or "import".
+            position: Where to move it, mm.
         """
         data = {"file_path": file_path, "mode": mode}
         if position is not None:

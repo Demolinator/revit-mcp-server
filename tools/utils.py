@@ -16,7 +16,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 __all__ = ["Context", "ADDITIVE", "DESTRUCTIVE", "LONG_TIMEOUT", "MODIFYING", "READ_ONLY",
-           "ToolError", "format_response"]
+           "ToolError", "format_response", "post_batch", "report_progress"]
 
 # Tool annotations (MCP clients use them to decide when to ask the user):
 # READ_ONLY   reads the model, changes nothing
@@ -40,10 +40,20 @@ _ENVELOPE_KEYS = ("status", "health", "success")
 _FAILURE_STATUSES = ("error", "failed", "failure", "exception")
 
 
+def _prune(value):
+    """Drop None and "" values from dicts (recursively): they carry no
+    information and cost the client tokens. 0, False and [] are kept."""
+    if isinstance(value, dict):
+        return {k: _prune(v) for k, v in value.items() if v is not None and v != ""}
+    if isinstance(value, (list, tuple)):
+        return [_prune(v) for v in value]
+    return value
+
+
 def _to_text(value):
-    """Render a payload value: compact JSON for containers, str otherwise."""
+    """Render a payload value: minimal JSON for containers, str otherwise."""
     if isinstance(value, (dict, list, tuple)):
-        return json.dumps(value, ensure_ascii=False, default=str, separators=(", ", ": "))
+        return json.dumps(_prune(value), ensure_ascii=False, default=str, separators=(",", ":"))
     return str(value)
 
 
@@ -64,8 +74,15 @@ def _is_failure(payload):
 
 
 def _describe_failure(payload):
-    lines = ["Error: {}".format(payload.get("error") or payload.get("message")
-                                or "Revit reported a failure")]
+    errors = payload.get("errors")
+    if not payload.get("error") and isinstance(errors, list) and errors:
+        # a batch that did nothing: lead with why, not with "Created 0 ..."
+        head = "nothing was done. " + "; ".join(str(e) for e in errors[:10])
+        payload = {k: v for k, v in payload.items()
+                   if k not in ("errors", "message", "count") and v not in ([], {})}
+    else:
+        head = payload.get("error") or payload.get("message") or "Revit reported a failure"
+    lines = ["Error: {}".format(head)]
     if payload.get("details"):
         lines.append("Details: {}".format(_to_text(payload["details"])))
     extra = {k: v for k, v in payload.items()
@@ -115,3 +132,43 @@ def format_response(response):
         return _limit(_to_text(next(iter(data.values()))))  # generic wrapper key adds nothing
     body = _to_text(data)
     return _limit("{}\n{}".format(message, body) if message else body)
+
+
+async def report_progress(ctx, done, total):
+    """Report progress when the client asked for it; never fail a tool over it."""
+    if ctx is None:
+        return
+    try:
+        await ctx.report_progress(done, total)
+    except ValueError:  # called outside an MCP request (scripts, tests)
+        pass
+
+
+async def post_batch(revit_post, path, items, ctx, noun, result_keys):
+    """POST one payload per item to a single-item route and summarise.
+
+    items: (label, payload) pairs. Each is sent on its own, so one bad item is
+    reported without stopping the rest; a transport error (Revit unreachable,
+    token refused) stops the batch, since every later call would fail too.
+    Raises ToolError when nothing succeeded.
+    """
+    done, errors = [], []
+    total = len(items)
+    for index, (label, payload) in enumerate(items):
+        result = await revit_post(path, payload, ctx)
+        if not isinstance(result, dict):
+            raise ToolError("{}\nStopped after {} of {} {}.".format(result, len(done), total, noun))
+        if _is_failure(result):
+            errors.append("#{} {}: {}".format(index, label, result.get("error") or result.get("message")))
+        else:
+            row = {"index": index}
+            row.update({k: result.get(k) for k in result_keys})
+            done.append(row)
+        await report_progress(ctx, index + 1, total)
+    if not done:
+        raise ToolError("Error: none of the {} {} succeeded.\n{}".format(total, noun, "\n".join(errors[:20])))
+    summary = {"status": "success", "message": "{} of {} {} done".format(len(done), total, noun),
+               "done": done}
+    if errors:
+        summary["errors"] = errors
+    return format_response(summary)

@@ -124,6 +124,11 @@ def register_documentation_routes(api):
                     except Exception:
                         continue
 
+            if title_block_name and not target_tb:
+                return routes.make_response(data={
+                    "error": "Title block '{}' not found. Available: {}".format(
+                        title_block_name, ", ".join(sorted(get_element_name(tb) for tb in title_blocks)))},
+                    status=404)
             if not target_tb:
                 target_tb = title_blocks[0]
 

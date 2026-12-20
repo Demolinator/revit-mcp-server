@@ -47,17 +47,13 @@ def register_view_tools(mcp, revit_get, revit_post, revit_image):
         offset: int = 0,
         ctx: Context = None,
     ) -> str:
-        """List the elements visible in the current view, with IDs and categories.
-
-        Results are paged: the response gives `total`, `truncated` and the
-        offset for the next page, plus element counts per category. Locations
-        are in millimetres (`x_mm`, `y_mm`, `z_mm`). Use the returned element
-        IDs with editing, tagging, or property tools.
+        """List elements visible in the active view, paged, with ids, categories and
+        locations in mm. The reply gives total, truncated and the next offset.
 
         Args:
-            category: Only this category, e.g. "Walls" or "Doors" (case-insensitive).
-            limit: Elements per page (default 200).
-            offset: Index of the first element to return, for the next page.
+            category: Only this category, e.g. "Walls".
+            limit: Page size (default 200).
+            offset: First element to return.
         """
         params = {"limit": limit, "offset": offset}
         if category:

@@ -204,7 +204,7 @@ def register_interop_routes(api):
             if not os.path.exists(file_path):
                 return routes.make_response(
                     data={"error": "File not found at the specified path."},
-                    status=500,
+                    status=404,
                 )
 
             mode = data.get("mode", "link")

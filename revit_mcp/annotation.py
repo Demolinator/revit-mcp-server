@@ -288,6 +288,11 @@ def register_annotation_routes(api):
                     except Exception:
                         continue
 
+            if tag_type_name and not target_tag:
+                return routes.make_response(data={
+                    "error": "Wall tag type '{}' not found. Available: {}".format(
+                        tag_type_name, ", ".join(sorted(get_element_name(s) for s in tag_symbols)))},
+                    status=404)
             if not target_tag:
                 target_tag = tag_symbols[0]
 

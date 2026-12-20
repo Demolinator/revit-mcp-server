@@ -80,7 +80,7 @@ def register_detail_routes(api):
                 if vt not in allowed_types:
                     return routes.make_response(
                         data={"error": "Cannot create detail line — the specified view is not a plan or detail view."},
-                        status=500,
+                        status=400,
                     )
             except Exception:
                 pass
@@ -124,13 +124,20 @@ def register_detail_routes(api):
                         except Exception:
                             pass
 
+                        styles = []
                         if line_cat:
                             for sub_cat in line_cat.SubCategories:
+                                styles.append(get_element_name(sub_cat))
                                 if get_element_name(sub_cat) == line_style:
                                     # Get the GraphicsStyle for this category
                                     gs_id = sub_cat.GetGraphicsStyle(DB.GraphicsStyleType.Projection).Id
                                     detail_curve.LineStyle = doc.GetElement(gs_id)
                                     break
+                            else:
+                                t.RollBack()
+                                return routes.make_response(data={
+                                    "error": "Line style '{}' not found. Available: {}".format(
+                                        line_style, ", ".join(sorted(styles)))}, status=404)
                     except Exception as style_err:
                         logger.debug("Could not set line style: {}".format(str(style_err)))
 

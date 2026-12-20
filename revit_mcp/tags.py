@@ -127,6 +127,7 @@ def register_tag_routes(api):
                             for ts in tag_symbols:
                                 if get_element_name(ts) == tag_type_name:
                                     return ts
+                            return None   # named but not found: skipped, never swapped
                         # Return first available
                         if tag_symbols and tag_symbols.Count > 0:
                             return tag_symbols[0]
@@ -167,8 +168,9 @@ def register_tag_routes(api):
                     if not tag_type and not is_room:
                         skipped.append({
                             "element_id": eid,
-                            "reason": "No tag type found for category '{}'".format(
-                                get_element_name(elem.Category)
+                            "reason": ("Tag type '{}' not found for category '{}'" if tag_type_name
+                                       else "No tag type found for category '{1}'").format(
+                                tag_type_name, get_element_name(elem.Category)
                             ),
                         })
                         continue
@@ -258,6 +260,13 @@ def register_tag_routes(api):
                 error = commit_transaction(t)
                 if error:
                     return routes.make_response(data={"error": error}, status=500)
+
+                if not tagged_ids and skipped:
+                    return routes.make_response(data={
+                        "error": "No element was tagged: " + "; ".join(
+                            "{}: {}".format(s.get("element_id"), s.get("reason")) for s in skipped[:10]),
+                        "skipped": skipped,
+                    }, status=400)
 
                 return routes.make_response(
                     data={

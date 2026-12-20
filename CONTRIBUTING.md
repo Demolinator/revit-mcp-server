@@ -378,7 +378,17 @@ retry.
   `list[dict]`.
 - **Batch, don't loop in the AI.** If a tool is naturally called many times in
   a row (placing families), accept a list and report partial failures, as
-  `place_families` does. Every round trip costs the AI client time and tokens.
+  `place_families` and `create_rooms` do (`tools.utils.post_batch`). Every
+  round trip costs the AI client time and tokens.
+- **Every tool definition is sent with every request.** Keep docstrings short:
+  one line of what it does, then only what the schema can't say (units, order,
+  side effects). Don't repeat typed fields in an `Args:` list; give a model
+  field a `description` only when its name isn't enough. Schemas are compacted
+  at registration (no titles, `["T", "null"]` optionals), and
+  `test_tool_schemas_are_compact` holds the whole list under 40,000 characters
+  (about 9,000 tokens).
+- Results drop `None` and `""` values and use minimal JSON separators, so
+  return what the AI needs and nothing more.
 - Keep `tools/context_tools.py::INSTRUCTIONS` in step when you add a
   capability the AI should know about up front (units, order, geometry).
 - Use `revit_post` for anything that changes the model; `revit_get` for reads.
