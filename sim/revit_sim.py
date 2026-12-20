@@ -104,6 +104,44 @@ def pt(p):
     return {"x": float(p.get("x", 0)), "y": float(p.get("y", 0)), "z": float(p.get("z", 0))}
 
 
+def arc_points(a, b, m, step_deg=6.0):
+    """Points along the circular arc from a to b through m (plan only; z from a).
+
+    Mirrors DB.Arc.Create(start, end, pointOnArc). Raises ValueError for
+    collinear points, as Revit does.
+    """
+    ax, ay, bx, by, mx, my = a["x"], a["y"], b["x"], b["y"], m["x"], m["y"]
+    d = 2 * (ax * (by - my) + bx * (my - ay) + mx * (ay - by))
+    if abs(d) < 1e-6:
+        raise ValueError("arc points are collinear")
+    ux = ((ax * ax + ay * ay) * (by - my) + (bx * bx + by * by) * (my - ay) + (mx * mx + my * my) * (ay - by)) / d
+    uy = ((ax * ax + ay * ay) * (mx - bx) + (bx * bx + by * by) * (ax - mx) + (mx * mx + my * my) * (bx - ax)) / d
+    r = math.hypot(ax - ux, ay - uy)
+    t0, t1, tm = (math.atan2(q[1] - uy, q[0] - ux) for q in ((ax, ay), (bx, by), (mx, my)))
+    sweep = (t1 - t0) % (2 * math.pi)            # counter-clockwise sweep a -> b
+    if (tm - t0) % (2 * math.pi) > sweep:         # m is not on it: go clockwise instead
+        sweep -= 2 * math.pi
+    n = max(2, int(abs(math.degrees(sweep)) / step_deg) + 1)
+    z = a.get("z", 0)
+    return [{"x": ux + r * math.cos(t0 + sweep * i / n), "y": uy + r * math.sin(t0 + sweep * i / n), "z": z}
+            for i in range(n + 1)]
+
+
+def path_of(wall):
+    """A wall's plan polyline: two points, or many for an arc."""
+    return wall.get("path") or [wall["start"], wall["end"]]
+
+
+def dist_point_path(p, path):
+    """(distance, point on path, (a, b) piece) for the closest piece of a polyline."""
+    best = None
+    for a, b in zip(path, path[1:]):
+        d, t = dist_point_segment(p, a, b)
+        if best is None or d < best[0]:
+            best = (d, {"x": a["x"] + t * (b["x"] - a["x"]), "y": a["y"] + t * (b["y"] - a["y"]), "z": 0})
+    return best
+
+
 def dist_point_segment(p, a, b):
     ax, ay, bx, by = a["x"], a["y"], b["x"], b["y"]
     dx, dy = bx - ax, by - ay
@@ -169,8 +207,15 @@ def register_sim_routes(api):
             level = level_by_name(spec.get("level_name"))
             if not level:
                 return fail("Level not found: {}".format(spec.get("level_name")))
+            start, end = pt(spec["start_point"]), pt(spec["end_point"])
+            path = None
+            if spec.get("mid_point"):
+                try:
+                    path = arc_points(start, end, pt(spec["mid_point"]))
+                except ValueError:
+                    return fail("invalid arc: mid_point must not lie on the line from start to end")
             eid = add(kind, level=level["name"], base=level["elevation"] + float(spec.get("offset", 0)),
-                      start=pt(spec["start_point"]), end=pt(spec["end_point"]),
+                      start=start, end=end, path=path,
                       height=float(spec.get("height", 3000)),
                       type_name=spec.get("type_name") or "Generic - 200mm",
                       name=spec.get("name"))
@@ -185,16 +230,26 @@ def register_sim_routes(api):
             if kind not in ("floor", "roof", "ceiling"):
                 return fail("element_type must be floor, roof or ceiling")
             boundary = spec.get("boundary") or []
-            if len(boundary) < 3:
-                return fail("boundary needs at least 3 segments")
+            if len(boundary) < 3 and not any(seg.get("mid") for seg in boundary):
+                return fail("boundary needs at least 3 segments, or 2 when one is an arc")
             level = level_by_name(spec.get("level_name"))
             if not level:
                 return fail("Level not found: {}".format(spec.get("level_name")))
-            points = [pt(seg["p0"]) for seg in boundary]
+            points = []
+            for seg in boundary:
+                if seg.get("mid"):
+                    try:
+                        points.extend(arc_points(pt(seg["p0"]), pt(seg["p1"]), pt(seg["mid"]))[:-1])
+                    except ValueError:
+                        return fail("invalid arc segment: mid must not lie on the line p0-p1")
+                else:
+                    points.append(pt(seg["p0"]))
             eid = add(kind, level=level["name"],
                       elevation=level["elevation"] + float(spec.get("offset", 0)),
                       points=points, type_name=spec.get("type_name") or kind.title(),
-                      name=spec.get("name"))
+                      slope=spec.get("slope"),
+                      gables=[i for i, seg in enumerate(boundary) if seg.get("defines_slope") is False],
+                      edges=len(boundary), name=spec.get("name"))
             created.append({"id": eid, "element_type": kind, "level": level["name"]})
         return ok("Created {} element(s)".format(len(created)), elements=created)
 
@@ -212,9 +267,17 @@ def register_sim_routes(api):
     @api.route("/list_families/", methods=["GET"])
     def list_families(doc):
         return ok("Loaded families (simulated)", families=[
-            {"family_name": "Single-Flush", "category": "Doors", "types": ["0915 x 2134mm"]},
-            {"family_name": "Fixed", "category": "Windows", "types": ["1200 x 1200mm"]},
+            {"family_name": "Single-Flush", "category": "Doors",
+             "types": ["0915 x 2134mm", "1100 x 2800mm Panelled", "1800 x 4500mm Great Door"]},
+            {"family_name": "Fixed", "category": "Windows",
+             "types": ["1200 x 1200mm", "1000 x 1800mm Sash", "1100 x 2600mm Sash", "1000 x 1500mm Sash",
+                       "1500 x 6000mm Lancet", "1500 x 9000mm Lancet", "3000 x 9000mm Great West Window",
+                       "1200 x 2400mm Arched"]},
             {"family_name": "Desk", "category": "Furniture", "types": ["1525 x 762mm"]},
+            {"family_name": "Column - Round", "category": "Columns",
+             "types": ["Ionic", "Doric", "Plain"], "parameters": ["Height", "Diameter"]},
+            {"family_name": "Dome", "category": "Generic Models",
+             "types": ["Hemispherical", "Onion"], "parameters": ["Diameter"]},
         ])
 
     @api.route("/place_family/", methods=["POST"])
@@ -223,7 +286,9 @@ def register_sim_routes(api):
         family = data.get("family_name") or ""
         lower = family.lower()
         category = ("door" if "door" in lower or "flush" in lower
-                    else "window" if "window" in lower or "fixed" in lower else "furniture")
+                    else "window" if "window" in lower or "fixed" in lower
+                    else "column" if "column" in lower
+                    else "dome" if "dome" in lower else "furniture")
         level = level_by_name(data.get("level_name"))
         if not level:
             return fail("Level not found: {}".format(data.get("level_name")))
@@ -233,16 +298,19 @@ def register_sim_routes(api):
             candidates = [w for w in of_kind("wall") if w["level"] == level["name"]]
             if not candidates:
                 return fail("No wall on {} to host the {}".format(level["name"], category))
-            best = min(candidates, key=lambda w: dist_point_segment(location, w["start"], w["end"])[0])
-            distance, t = dist_point_segment(location, best["start"], best["end"])
+            best = min(candidates, key=lambda w: dist_point_path(location, path_of(w))[0])
+            distance, on_wall = dist_point_path(location, path_of(best))
             if distance > 1000:
-                return fail("No wall within 1 m of the point to host the {}".format(category))
+                return fail("No wall within 1 m of the point to host the {} (nearest is {:.0f} mm away)"
+                            .format(category, distance))
             host = best["id"]
-            location = {"x": best["start"]["x"] + t * (best["end"]["x"] - best["start"]["x"]),
-                        "y": best["start"]["y"] + t * (best["end"]["y"] - best["start"]["y"]), "z": 0}
+            location = dict(on_wall, z=location.get("z", 0))
+        props = data.get("properties") or {}
         eid = add(category, family=family, type_name=data.get("type_name"), level=level["name"],
-                  elevation=level["elevation"], location=location, host=host,
-                  rotation=float(data.get("rotation") or 0))
+                  elevation=level["elevation"] + float(location.get("z") or 0), location=location, host=host,
+                  rotation=float(data.get("rotation") or 0),
+                  height=float(props.get("Height") or 0) or None,
+                  diameter=float(props.get("Diameter") or 0) or None)
         return ok("Placed {} ({})".format(family, category), element_id=eid, host_wall=host)
 
     @api.route("/delete_elements/", methods=["POST"])

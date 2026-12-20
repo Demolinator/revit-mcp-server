@@ -115,7 +115,7 @@ host.insertBefore(renderer.domElement, host.firstChild);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xf5f4f0);
-const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 1000);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 4000);
 camera.position.set(22, 16, 24);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -128,14 +128,14 @@ sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30 });
-scene.add(sun);
+scene.add(sun, sun.target);
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.12 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.ShadowMaterial({ opacity: 0.12 }));
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -0.21;
 ground.receiveShadow = true;
 scene.add(ground);
-const gridHelper = new THREE.GridHelper(80, 80, 0xd6d2c8, 0xe6e3dc);
+const gridHelper = new THREE.GridHelper(800, 160, 0xd6d2c8, 0xe6e3dc);
 gridHelper.position.y = -0.21;
 scene.add(gridHelper);
 const interiorLight = new THREE.AmbientLight(0xfff6e8, 0);
@@ -148,7 +148,22 @@ const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
 const M = 1 / 1000;                       // mm -> m
 const P = (p, elev = 0) => new THREE.Vector3(p.x * M, elev * M, -p.y * M);
 const COLORS = { wall: 0xe8e4da, floor: 0xbdb6a6, roof: 0x9c5b45, ceiling: 0xf2efe8, beam: 0x6d7a88,
-                 door: 0x8a5a33, window: 0x5fa8d3, furniture: 0x7f8f6a, room: 0x3b7dd8, grid: 0xc2362b };
+                 door: 0x8a5a33, window: 0x5fa8d3, furniture: 0x7f8f6a, room: 0x3b7dd8, grid: 0xc2362b,
+                 column: 0xefe8d8, dome: 0x8d9aa5 };
+
+// Walls may be arcs: the simulator sends them as a polyline `path`.
+const pathOf = w => w.path || [w.start, w.end];
+const piecesOf = w => { const p = pathOf(w); return p.slice(1).map((b, i) => ({ start: p[i], end: b })); };
+function nearestPiece(w, at) {
+  let best = null, bestD = Infinity;
+  for (const pc of piecesOf(w)) {
+    const dx = pc.end.x - pc.start.x, dy = pc.end.y - pc.start.y, l2 = dx * dx + dy * dy || 1e-9;
+    const t = Math.max(0, Math.min(1, ((at.x - pc.start.x) * dx + (at.y - pc.start.y) * dy) / l2));
+    const d = Math.hypot(at.x - pc.start.x - t * dx, at.y - pc.start.y - t * dy);
+    if (d < bestD) { bestD = d; best = pc; }
+  }
+  return best;
+}
 
 function label(text, color = "#1f2328", size = 0.5) {
   const c = document.createElement("canvas");
@@ -160,7 +175,9 @@ function label(text, color = "#1f2328", size = 0.5) {
   ctx.fillStyle = "rgba(255,255,255,0.88)";
   ctx.beginPath(); ctx.roundRect(0, 0, c.width, c.height, 14); ctx.fill();
   ctx.fillStyle = color; ctx.textBaseline = "middle"; ctx.fillText(text, 14, 34);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  // constant on-screen size, so labels stay readable on a 10 m house or a 400 m site
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false,
+                                                             sizeAttenuation: false }));
   sprite.scale.set(size * c.width / c.height, size, 1);
   sprite.renderOrder = 10;
   return sprite;
@@ -191,17 +208,116 @@ function wallFrame(w) {
   return { a, b, len: a.distanceTo(b), angle: Math.atan2(-(b.z - a.z), b.x - a.x) };
 }
 
+// "1500 x 6000mm Lancet" -> [1500, 6000]; default door / window sizes otherwise
+function openingSize(e) {
+  const m = /(\d+)\s*x\s*(\d+)\s*mm/i.exec(e.type_name || "");
+  return m ? [+m[1], +m[2]] : e.kind === "door" ? [915, 2134] : [1200, 1200];
+}
+
 function thicknessOf(wall) {
   const m = /(\d+)\s*mm/i.exec(wall.type_name || "");
   return m ? +m[1] : 200;
 }
 
+// A footprint roof with every edge sloped: hip or gable on rectangles,
+// pyramid / cone (spires, turrets) on anything else.
+function pitchedRoof(e, n) {
+  const tan = Math.tan(e.slope * Math.PI / 180);
+  const pts = e.points.map(p => new THREE.Vector3(p.x * M, e.elevation * M, -p.y * M));
+  const tris = [];
+  const tri = (a, b, c) => tris.push(a, b, c);
+  if (e.edges === 4 && pts.length === 4) {
+    let [A, B, C, D] = pts;
+    let gIdx = e.gables || [];
+    if (A.distanceTo(B) < B.distanceTo(C)) { [A, B, C, D] = [B, C, D, A]; gIdx = gIdx.map(i => (i + 3) % 4); }
+    const w = B.distanceTo(C), h = tan * w / 2;
+    const M1 = D.clone().lerp(A, 0.5), M2 = B.clone().lerp(C, 0.5);
+    const dir = M2.clone().sub(M1).normalize();
+    const gable = gIdx.includes(1) || gIdx.includes(3);
+    const R1 = (gable ? M1.clone() : M1.clone().addScaledVector(dir, w / 2)).setY(M1.y + h);
+    const R2 = (gable ? M2.clone() : M2.clone().addScaledVector(dir, -w / 2)).setY(M2.y + h);
+    tri(A, B, R2); tri(A, R2, R1); tri(C, D, R1); tri(C, R1, R2);   // the two long slopes
+    tri(B, C, R2); tri(D, A, R1);                                    // hips or gable ends
+  } else {
+    const c = pts.reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+    let inr = Infinity;
+    pts.forEach((p, i) => {
+      const q = pts[(i + 1) % pts.length], d = q.clone().sub(p);
+      const t = Math.max(0, Math.min(1, c.clone().sub(p).dot(d) / d.lengthSq()));
+      inr = Math.min(inr, c.distanceTo(p.clone().addScaledVector(d, t)));
+    });
+    const apex = c.clone().setY(c.y + tan * inr);
+    pts.forEach((p, i) => tri(p, pts[(i + 1) % pts.length], apex));
+  }
+  const geo = new THREE.BufferGeometry().setFromPoints(tris);
+  geo.computeVertexNormals();
+  const mesh = withEdges(new THREE.Mesh(geo, mat("roof", n)));
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
 const builders = {
   wall(e, n) {
-    const f = wallFrame(e); const h = e.height * M;
-    const mesh = box(f.len, h, thicknessOf(e) * M, "wall", n);
-    mesh.position.copy(f.a.clone().lerp(f.b, 0.5)).setY(e.base * M + h / 2);
-    mesh.rotation.y = f.angle; return mesh;
+    const h = e.height * M, t = thicknessOf(e) * M, g = new THREE.Group();
+    if (e.path) {
+      const pts = e.path, left = [], right = [];
+      pts.forEach((q, i) => {
+        const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)];
+        const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+        const nx = -dy / l * t / 2 / M, ny = dx / l * t / 2 / M;
+        left.push(new THREE.Vector2((q.x + nx) * M, (q.y + ny) * M));
+        right.push(new THREE.Vector2((q.x - nx) * M, (q.y - ny) * M));
+      });
+      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(left.concat(right.reverse())),
+                                            { depth: h, bevelEnabled: false });
+      geo.rotateX(-Math.PI / 2);
+      const mesh = withEdges(new THREE.Mesh(geo, mat("wall", n)));
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.position.y = e.base * M;
+      g.add(mesh);
+      return g;
+    }
+    for (const pc of piecesOf(e)) {
+      const f = wallFrame(pc);
+      const mesh = box(f.len, h, t, "wall", n);
+      mesh.position.copy(f.a.clone().lerp(f.b, 0.5)).setY(e.base * M + h / 2);
+      mesh.rotation.y = f.angle; g.add(mesh);
+    }
+    return g;
+  },
+  column(e, n) {
+    const d = (e.diameter || 600) * M, h = (e.height || 4000) * M, g = new THREE.Group();
+    const shaft = withEdges(new THREE.Mesh(new THREE.CylinderGeometry(d * 0.42, d / 2, h - d * 0.6, 20), mat("column", n)));
+    shaft.position.y = d * 0.3 + (h - d * 0.6) / 2;
+    const base = box(d * 1.3, d * 0.3, d * 1.3, "column", n); base.position.y = d * 0.15;
+    const cap = box(d * 1.4, d * 0.3, d * 1.4, "column", n); cap.position.y = h - d * 0.15;
+    g.add(shaft, base, cap);
+    g.children.forEach(c => { c.castShadow = c.receiveShadow = true; });
+    g.position.copy(P(e.location)).setY(e.elevation * M);
+    return g;
+  },
+  dome(e, n) {
+    const r = (e.diameter || 10000) * M / 2;
+    let geo;
+    if (/onion/i.test(e.type_name || "")) {
+      const prof = [];
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 24, y = t * r * 1.9;
+        const x = r * (t < 0.55 ? 1 + 0.18 * Math.sin(t / 0.55 * Math.PI) : Math.pow(Math.cos((t - 0.55) / 0.45 * Math.PI / 2), 1.4));
+        prof.push(new THREE.Vector2(Math.max(x, 0.001), y));
+      }
+      geo = new THREE.LatheGeometry(prof, 32);
+    } else {
+      geo = new THREE.SphereGeometry(r, 36, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+    }
+    const mesh = new THREE.Mesh(geo, mat("dome", n));
+    mesh.castShadow = mesh.receiveShadow = true;
+    const g = new THREE.Group();
+    const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, r * 0.35, 8), mat("door", n));
+    finial.position.y = (/onion/i.test(e.type_name || "") ? r * 1.9 : r) + r * 0.17;
+    g.add(mesh, finial);
+    g.position.copy(P(e.location)).setY(e.elevation * M);
+    return g;
   },
   beam(e, n) {
     const f = wallFrame(e);
@@ -210,6 +326,7 @@ const builders = {
     mesh.rotation.y = f.angle; return mesh;
   },
   surface(e, n) {
+    if (e.kind === "roof" && e.slope) return pitchedRoof(e, n);
     const shape = new THREE.Shape(e.points.map(p => new THREE.Vector2(p.x * M, p.y * M)));
     const depth = e.kind === "roof" ? 0.3 : e.kind === "ceiling" ? 0.03 : 0.2;
     const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
@@ -221,16 +338,20 @@ const builders = {
   },
   opening(e, n) {
     const host = elements.get(e.host);
+    const piece = host ? nearestPiece(host, e.location) : null;
     const g = new THREE.Group();
     const isDoor = e.kind === "door";
-    const w = isDoor ? 0.915 : 1.2, h = isDoor ? 2.134 : 1.2, sill = isDoor ? 0 : 0.9;
+    const [wmm, hmm] = openingSize(e);
+    const w = wmm * M, h = hmm * M;
+    // a window placed with a z offset already carries its sill height
+    const sill = isDoor || e.elevation !== levelElev(e.level) ? 0 : 0.9;
     const t = (host ? thicknessOf(host) : 200) * M + 0.06;
     const mesh = box(w, h, t, e.kind, n);
     mesh.position.set(0, e.elevation * M + sill + h / 2, 0);
     g.add(mesh);
     const at = P(e.location);
     g.position.set(at.x, 0, at.z);
-    if (host) g.rotation.y = wallFrame(host).angle;
+    if (piece) g.rotation.y = wallFrame(piece).angle;
     return g;
   },
   furniture(e, n) {
@@ -240,7 +361,10 @@ const builders = {
   },
   room(e, n) {
     const g = new THREE.Group();
-    const tag = label((e.number ? e.number + "  " : "") + e.name, "#1d4f9c", 0.5);
+    const tag = label((e.number ? e.number + "  " : "") + e.name, "#1d4f9c", 0.03);
+    // walk: hidden behind walls; section: always on top; 3D: only for small models
+    tag.material.depthTest = view === "walk";
+    tag.visible = view !== "3d" || list.filter(x => x.kind === "room").length <= 12;
     tag.position.copy(P(e.location, e.elevation)).setY(e.elevation * M + (view === "walk" ? 2.2 : 1.0));
     if (view === "walk") { tag.material.depthTest = true; tag.scale.multiplyScalar(0.6); }
     const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.02, 24), mat("room", n));
@@ -254,11 +378,11 @@ const builders = {
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]),
       new THREE.LineDashedMaterial({ color: COLORS.grid, dashSize: 0.6, gapSize: 0.3 }));
     line.computeLineDistances();
-    const tag = label(e.name, "#c2362b", 0.6); tag.position.copy(a).setY(0.4);
+    const tag = label(e.name, "#c2362b", 0.035); tag.position.copy(a).setY(0.4);
     g.add(line, tag); return g;
   },
   level(e) {
-    const tag = label(`${e.name}  (${(e.elevation / 1000).toFixed(2)} m)`, "#6b7078", 0.42);
+    const tag = label(`${e.name}  (${(e.elevation / 1000).toFixed(2)} m)`, "#6b7078", 0.026);
     tag.userData.level = e; return tag;
   },
 };
@@ -312,13 +436,20 @@ function rebuild() {
     model.add(tag);
   }
   known = new Set(list.map(e => e.id));
-  if (!box3.isEmpty() && !framed && view === "3d") { frame3d(); framed = true; }
+  if (!box3.isEmpty() && (!framed || !userMoved) && view === "3d") { frame3d(); framed = true; }
   setTimeout(() => fresh.forEach(m => { m.emissiveIntensity = 0; }), 1400);
 }
 
+let userMoved = false;
+controls.addEventListener("start", () => { userMoved = true; });
 function frame3d() {
   const c = bounds.getCenter(new THREE.Vector3());
   const r = Math.max(bounds.getSize(new THREE.Vector3()).length(), 8);
+  const half = Math.max(30, r * 0.6);   // shadows cover the whole model
+  Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, far: half * 6 });
+  sun.position.set(c.x + half * 0.7, half * 1.1, c.z + half * 0.45);
+  sun.target.position.copy(c); sun.target.updateMatrixWorld();
+  sun.shadow.camera.updateProjectionMatrix();
   controls.target.copy(c);
   camera.position.set(c.x + r * 1.0, c.y + r * 0.75, c.z + r * 1.1);
 }
@@ -435,9 +566,11 @@ function drawPlan(keepView = false) {
   const openings = list.filter(e => (e.kind === "door" || e.kind === "window") && e.level === level);
   const rooms = list.filter(e => e.kind === "room" && e.level === level);
   const furniture = list.filter(e => e.kind === "furniture" && e.level === level);
+  const columns = list.filter(e => e.kind === "column" && e.level === level);
+  const domes = list.filter(e => e.kind === "dome");
   const grids = list.filter(e => e.kind === "grid");
 
-  const pts = walls.flatMap(w => [w.start, w.end]).concat(floors.flatMap(f => f.points));
+  const pts = walls.flatMap(pathOf).concat(floors.flatMap(f => f.points));
   if (!pts.length) {
     svg.setAttribute("viewBox", "0 0 1000 600");
     svg.innerHTML = `<text x="500" y="300" text-anchor="middle" font-size="22" fill="#6b7078">No walls on ${esc(level || "this level")} yet</text>`;
@@ -445,7 +578,9 @@ function drawPlan(keepView = false) {
   }
   const minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
   const minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
-  const margin = 3500, top = 6000, bottom = 6500;
+  // annotation scale: 1 for a house, larger for a whole site
+  const k = Math.max(1, Math.max(maxX - minX, maxY - minY) / 25000);
+  const margin = 3500 * k, top = 6000 * k, bottom = 6500 * k;
   if (!keepView || !planBox) planBox = [minX - margin, -maxY - top, (maxX - minX) + 2 * margin, (maxY - minY) + top + bottom];
   svg.setAttribute("viewBox", planBox.join(" "));
   svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
@@ -454,30 +589,36 @@ function drawPlan(keepView = false) {
 
   // grids
   for (const g of grids) {
-    out.push(`<line x1="${X(g.start)}" y1="${Y(g.start)}" x2="${X(g.end)}" y2="${Y(g.end)}" stroke="#c2362b" stroke-width="18" stroke-dasharray="400 120 60 120"/>`);
-    out.push(`<circle cx="${X(g.start)}" cy="${Y(g.start)}" r="330" fill="#fff" stroke="#c2362b" stroke-width="22"/>`);
-    out.push(`<text x="${X(g.start)}" y="${Y(g.start) + 110}" text-anchor="middle" font-size="320" fill="#c2362b">${esc(g.name)}</text>`);
+    out.push(`<line x1="${X(g.start)}" y1="${Y(g.start)}" x2="${X(g.end)}" y2="${Y(g.end)}" stroke="#c2362b" stroke-width="${18 * k}" stroke-dasharray="${400 * k} ${120 * k} ${60 * k} ${120 * k}"/>`);
+    out.push(`<circle cx="${X(g.start)}" cy="${Y(g.start)}" r="${330 * k}" fill="#fff" stroke="#c2362b" stroke-width="${22 * k}"/>`);
+    out.push(`<text x="${X(g.start)}" y="${Y(g.start) + 110 * k}" text-anchor="middle" font-size="${320 * k}" fill="#c2362b">${esc(g.name)}</text>`);
   }
   // floor slabs
   for (const f of floors)
     out.push(`<polygon points="${f.points.map(p => X(p) + "," + Y(p)).join(" ")}" fill="#efebe2" stroke="none"/>`);
   // rooms
   for (const r of rooms) {
-    out.push(`<text x="${X(r.location)}" y="${Y(r.location) - 60}" text-anchor="middle" font-size="360" font-weight="600" fill="#1d4f9c">${esc(r.name)}</text>`);
-    out.push(`<text x="${X(r.location)}" y="${Y(r.location) + 340}" text-anchor="middle" font-size="260" fill="#1d4f9c">${esc(r.number)}</text>`);
+    out.push(`<text x="${X(r.location)}" y="${Y(r.location) - 60 * k}" text-anchor="middle" font-size="${Math.min(360 * k, 900)}" font-weight="600" fill="#1d4f9c">${esc(r.name)}</text>`);
+    out.push(`<text x="${X(r.location)}" y="${Y(r.location) + Math.min(340 * k, 800)}" text-anchor="middle" font-size="${Math.min(260 * k, 650)}" fill="#1d4f9c">${esc(r.number)}</text>`);
   }
   // walls (poché)
   for (const w of walls) {
-    out.push(`<line x1="${X(w.start)}" y1="${Y(w.start)}" x2="${X(w.end)}" y2="${Y(w.end)}" stroke="#2a2a2a" stroke-width="${thicknessOf(w)}" stroke-linecap="square"/>`);
+    out.push(`<polyline points="${pathOf(w).map(q => X(q) + "," + Y(q)).join(" ")}" fill="none" stroke="#2a2a2a" stroke-width="${thicknessOf(w)}" stroke-linecap="square" stroke-linejoin="round"/>`);
   }
+  // columns (cut) and domes (overhead, dashed)
+  for (const c of columns)
+    out.push(`<circle cx="${X(c.location)}" cy="${Y(c.location)}" r="${(c.diameter || 600) / 2}" fill="#2a2a2a"/>`);
+  for (const d of domes)
+    out.push(`<circle cx="${X(d.location)}" cy="${Y(d.location)}" r="${(d.diameter || 10000) / 2}" fill="none" stroke="#6b7078" stroke-width="40" stroke-dasharray="300 200"/>`);
   // doors and windows cut into their host wall
   for (const o of openings) {
-    const w = elements.get(o.host); if (!w) continue;
+    const host = elements.get(o.host); if (!host) continue;
+    const w = Object.assign({}, host, nearestPiece(host, o.location));
     const dx = w.end.x - w.start.x, dy = w.end.y - w.start.y, len = Math.hypot(dx, dy) || 1;
     const u = { x: dx / len, y: dy / len };
     let n = { x: -u.y, y: u.x };
     if ((cx - o.location.x) * n.x + (cy - o.location.y) * n.y < 0) n = { x: -n.x, y: -n.y }; // swing inward
-    const t = thicknessOf(w), width = o.kind === "door" ? 915 : 1200;
+    const t = thicknessOf(w), width = openingSize(o)[0];
     const a = { x: o.location.x - u.x * width / 2, y: o.location.y - u.y * width / 2 };
     const b = { x: o.location.x + u.x * width / 2, y: o.location.y + u.y * width / 2 };
     out.push(`<line x1="${X(a)}" y1="${Y(a)}" x2="${X(b)}" y2="${Y(b)}" stroke="#fdfcf9" stroke-width="${t + 8}"/>`);
@@ -503,17 +644,17 @@ function drawPlan(keepView = false) {
     out.push(`<rect x="${X(f.location) - 762}" y="${Y(f.location) - 381}" width="1525" height="762" fill="none" stroke="#7f8f6a" stroke-width="20" transform="rotate(${-(f.rotation || 0)} ${X(f.location)} ${Y(f.location)})"/>`);
   }
   // overall dimensions
-  const dimY = -maxY - 1500, dimX = minX - 1500;
-  const tick = (x, y) => `<line x1="${x - 120}" y1="${y + 120}" x2="${x + 120}" y2="${y - 120}" stroke="#444" stroke-width="18"/>`;
-  out.push(`<line x1="${minX}" y1="${dimY}" x2="${maxX}" y2="${dimY}" stroke="#444" stroke-width="12"/>${tick(minX, dimY)}${tick(maxX, dimY)}`);
-  out.push(`<text x="${(minX + maxX) / 2}" y="${dimY - 120}" text-anchor="middle" font-size="280" fill="#333">${Math.round(maxX - minX)}</text>`);
-  out.push(`<line x1="${dimX}" y1="${-maxY}" x2="${dimX}" y2="${-minY}" stroke="#444" stroke-width="12"/>${tick(dimX, -maxY)}${tick(dimX, -minY)}`);
-  out.push(`<text x="${dimX - 160}" y="${-(minY + maxY) / 2}" text-anchor="middle" font-size="280" fill="#333" transform="rotate(-90 ${dimX - 160} ${-(minY + maxY) / 2})">${Math.round(maxY - minY)}</text>`);
+  const dimY = -maxY - 1500 * k, dimX = minX - 1500 * k;
+  const tick = (x, y) => `<line x1="${x - 120 * k}" y1="${y + 120 * k}" x2="${x + 120 * k}" y2="${y - 120 * k}" stroke="#444" stroke-width="${18 * k}"/>`;
+  out.push(`<line x1="${minX}" y1="${dimY}" x2="${maxX}" y2="${dimY}" stroke="#444" stroke-width="${12 * k}"/>${tick(minX, dimY)}${tick(maxX, dimY)}`);
+  out.push(`<text x="${(minX + maxX) / 2}" y="${dimY - 120 * k}" text-anchor="middle" font-size="${280 * k}" fill="#333">${Math.round(maxX - minX)}</text>`);
+  out.push(`<line x1="${dimX}" y1="${-maxY}" x2="${dimX}" y2="${-minY}" stroke="#444" stroke-width="${12 * k}"/>${tick(dimX, -maxY)}${tick(dimX, -minY)}`);
+  out.push(`<text x="${dimX - 160 * k}" y="${-(minY + maxY) / 2}" text-anchor="middle" font-size="${280 * k}" fill="#333" transform="rotate(-90 ${dimX - 160 * k} ${-(minY + maxY) / 2})">${Math.round(maxY - minY)}</text>`);
   // north arrow + title
-  const nx = maxX + 2200, ny = -maxY + 300;
-  out.push(`<path d="M ${nx} ${ny - 700} L ${nx + 260} ${ny + 200} L ${nx} ${ny} L ${nx - 260} ${ny + 200} Z" fill="#2a2a2a"/><text x="${nx}" y="${ny - 820}" text-anchor="middle" font-size="300" font-weight="600">N</text>`);
-  out.push(`<text x="${minX}" y="${-minY + 2400}" font-size="420" font-weight="700" fill="#1f2328">${esc(level)} — Floor Plan</text>`);
-  out.push(`<text x="${minX}" y="${-minY + 2900}" font-size="260" fill="#6b7078">Dimensions in mm · ${walls.length} walls · ${openings.filter(o => o.kind === "door").length} doors · ${openings.filter(o => o.kind === "window").length} windows · ${rooms.length} rooms</text>`);
+  const nx = maxX + 2200 * k, ny = -maxY + 300 * k;
+  out.push(`<path d="M ${nx} ${ny - 700 * k} L ${nx + 260 * k} ${ny + 200 * k} L ${nx} ${ny} L ${nx - 260 * k} ${ny + 200 * k} Z" fill="#2a2a2a"/><text x="${nx}" y="${ny - 820 * k}" text-anchor="middle" font-size="${300 * k}" font-weight="600">N</text>`);
+  out.push(`<text x="${minX}" y="${-minY + 2400 * k}" font-size="${420 * k}" font-weight="700" fill="#1f2328">${esc(level)} — Floor Plan</text>`);
+  out.push(`<text x="${minX}" y="${-minY + 2900 * k}" font-size="${260 * k}" fill="#6b7078">Dimensions in mm · ${walls.length} walls · ${openings.filter(o => o.kind === "door").length} doors · ${openings.filter(o => o.kind === "window").length} windows · ${columns.length} columns · ${rooms.length} rooms</text>`);
   svg.innerHTML = out.join("");
 }
 
@@ -568,7 +709,7 @@ function renderLog(events, secured) {
 function renderCounts() {
   const counts = {};
   list.forEach(e => counts[e.kind] = (counts[e.kind] || 0) + 1);
-  const order = ["level", "grid", "wall", "floor", "roof", "door", "window", "room", "beam", "furniture", "ceiling"];
+  const order = ["level", "grid", "wall", "floor", "roof", "door", "window", "column", "dome", "room", "beam", "furniture", "ceiling"];
   document.getElementById("counts").innerHTML = order.filter(k => counts[k])
     .map(k => `<b>${counts[k]}</b> ${k}${counts[k] > 1 ? "s" : ""}`).join(" · ") || "Empty model";
 }
@@ -577,7 +718,7 @@ async function poll() {
   try {
     const state = await (await fetch("/sim/state", { cache: "no-store" })).json();
     if (state.version !== lastVersion) {
-      if (state.elements.length === 0) { framed = false; known = new Set(); planBox = null; }
+      if (state.elements.length === 0) { framed = false; userMoved = false; known = new Set(); planBox = null; }
       list = state.elements; lastVersion = state.version;
       refreshPickers(); renderCounts(); rebuild();
       if (view === "plan") drawPlan(true);
@@ -610,6 +751,12 @@ async function start() {
   if (!started && list.length && ["section", "walk", "plan"].includes(startView)) { started = true; setView(startView); }
 }
 start();
+// For scripted screenshots and tests: move the camera, e.g.
+// viewer.look([x, y, z] metres eye, [x, y, z] target) in three.js axes.
+window.viewer = {
+  look(eye, target) { userMoved = true; camera.position.set(...eye); controls.target.set(...target); },
+  setView,
+};
 </script>
 </body>
 </html>

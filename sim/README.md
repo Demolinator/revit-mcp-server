@@ -37,6 +37,27 @@ uv run python sim/demo.py --delay 1.5   # builds a 2-storey office, then 20 secu
 checks. `--insecure` fails the four token checks, which is the vulnerability on
 master.
 
+## Landmark showcase: curves, roofs, domes
+
+```bash
+uv run python sim/showcase.py            # all three, pausing so you can watch
+uv run python sim/showcase.py --only palace --delay 0
+```
+
+Builds three landmark-inspired buildings through the MCP server, using curved
+walls, arc boundaries, pitched roofs and batch placement:
+
+| Building | After | Shows |
+|---|---|---|
+| English Gothic cathedral | Salisbury: 135 m long, ten-bay nave, 123 m spire | Latin cross, round apse, ambulatory, radiating chapels, gabled roofs, spire |
+| Georgian crescent | Royal Crescent, Bath: 30 houses, 114 Ionic columns | One continuous curved facade, 29 party walls, three curved floors |
+| Ottoman palace | Topkapi: Gate of Salutation, Divan court, kitchens, Baghdad Kiosk | Octagonal towers, colonnades, domes, broad eaves |
+
+They follow the real plans' proportions; they are not surveyed copies. The
+whole site is about 600 model elements from 78 tool calls. Columns and domes
+are family placements; in Revit they need loaded `.rfa` families of those
+names.
+
 ## Try the browser attack yourself
 
 Open <http://localhost:48886/>. It is a separate origin playing a malicious
