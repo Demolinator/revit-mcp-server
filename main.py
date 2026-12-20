@@ -197,8 +197,11 @@ class RevitClient(object):
 
 
 revit = RevitClient()
+from tools.context_tools import INSTRUCTIONS  # noqa: E402
+
 mcp = FastMCP(
     "Revit MCP Server",
+    instructions=INSTRUCTIONS,
     host=MCP_HOST,
     port=MCP_PORT,
     stateless_http=True,

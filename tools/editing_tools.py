@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """Editing tools — delete, modify, and select elements"""
 
+from typing import Dict
+
+from .schemas import ParamValue
 from .utils import Context, DESTRUCTIVE, MODIFYING, READ_ONLY, format_response
 
 
@@ -30,7 +33,7 @@ def register_editing_tools(mcp, revit_get, revit_post, revit_image=None):
     @mcp.tool(annotations=MODIFYING)
     async def modify_element(
         element_id: int,
-        parameters: dict,
+        parameters: Dict[str, ParamValue],
         ctx: Context = None,
     ) -> str:
         """Modify parameter values on a Revit element.

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Interop tools — IFC export and external file linking"""
 
+from .schemas import Point, dump_one
 from .utils import Context, DESTRUCTIVE, LONG_TIMEOUT, format_response
 
 
@@ -42,7 +43,7 @@ def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
     async def link_file(
         file_path: str,
         mode: str = "link",
-        position: dict | None = None,
+        position: Point | None = None,
         ctx: Context = None,
     ) -> str:
         """Link or import an external file into the Revit model.
@@ -58,6 +59,6 @@ def register_interop_tools(mcp, revit_get, revit_post, revit_image=None):
         """
         data = {"file_path": file_path, "mode": mode}
         if position is not None:
-            data["position"] = position
+            data["position"] = dump_one(position)
         response = await revit_post("/link_file/", data, ctx, timeout=LONG_TIMEOUT)
         return format_response(response)

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """MEP tools — ducts, pipes, and mechanical/plumbing systems"""
 
+from .schemas import Point, dump_one
 from .utils import ADDITIVE, Context, format_response
 
 
@@ -10,8 +11,8 @@ def register_mep_tools(mcp, revit_get, revit_post, revit_image=None):
 
     @mcp.tool(annotations=ADDITIVE)
     async def create_duct(
-        start_point: dict,
-        end_point: dict,
+        start_point: Point,
+        end_point: Point,
         system_type: str | None = None,
         duct_type: str | None = None,
         level_name: str | None = None,
@@ -37,7 +38,7 @@ def register_mep_tools(mcp, revit_get, revit_post, revit_image=None):
             height: Rectangular duct height in mm
             ctx: MCP context for logging
         """
-        data = {"start_point": start_point, "end_point": end_point}
+        data = {"start_point": dump_one(start_point), "end_point": dump_one(end_point)}
         if system_type is not None:
             data["system_type"] = system_type
         if duct_type is not None:
@@ -55,8 +56,8 @@ def register_mep_tools(mcp, revit_get, revit_post, revit_image=None):
 
     @mcp.tool(annotations=ADDITIVE)
     async def create_pipe(
-        start_point: dict,
-        end_point: dict,
+        start_point: Point,
+        end_point: Point,
         system_type: str | None = None,
         pipe_type: str | None = None,
         level_name: str | None = None,
@@ -77,7 +78,7 @@ def register_mep_tools(mcp, revit_get, revit_post, revit_image=None):
             diameter: Pipe diameter in mm
             ctx: MCP context for logging
         """
-        data = {"start_point": start_point, "end_point": end_point}
+        data = {"start_point": dump_one(start_point), "end_point": dump_one(end_point)}
         if system_type is not None:
             data["system_type"] = system_type
         if pipe_type is not None:

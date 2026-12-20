@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Room creation tools — rooms and room separation lines"""
 
-from .schemas import Point2D
+from .schemas import Point2D, SeparationLine, dump
 from .utils import ADDITIVE, Context, format_response
 
 
@@ -40,7 +40,7 @@ def register_room_tools(mcp, revit_get, revit_post, revit_image=None):
 
     @mcp.tool(annotations=ADDITIVE)
     async def create_room_separation(
-        lines: list[dict],
+        lines: list[SeparationLine],
         level_name: str | None = None,
         view_name: str | None = None,
         ctx: Context = None,
@@ -59,7 +59,7 @@ def register_room_tools(mcp, revit_get, revit_post, revit_image=None):
             view_name: Plan view name (defaults to active view)
             ctx: MCP context for logging
         """
-        data = {"lines": lines}
+        data = {"lines": dump(lines)}
         if level_name is not None:
             data["level_name"] = level_name
         if view_name is not None:

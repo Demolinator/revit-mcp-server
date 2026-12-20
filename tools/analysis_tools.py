@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Analysis tools — element filtering, rooms, materials, and statistics"""
 
+from .schemas import Point, dump_one
 from .utils import Context, LONG_TIMEOUT, READ_ONLY, format_response
 
 
@@ -13,8 +14,8 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
         category: str | None = None,
         type_name: str | None = None,
         visible_in_view: bool = False,
-        bounding_box_min: dict | None = None,
-        bounding_box_max: dict | None = None,
+        bounding_box_min: Point | None = None,
+        bounding_box_max: Point | None = None,
         max_elements: int = 50,
         ctx: Context = None,
     ) -> str:
@@ -37,8 +38,8 @@ def register_analysis_tools(mcp, revit_get, revit_post, revit_image=None):
             "category": category,
             "type_name": type_name,
             "visible_in_view": visible_in_view,
-            "bounding_box_min": bounding_box_min,
-            "bounding_box_max": bounding_box_max,
+            "bounding_box_min": dump_one(bounding_box_min),
+            "bounding_box_max": dump_one(bounding_box_max),
             "max_elements": max_elements,
         }
         response = await revit_post("/ai_filter/", data, ctx)

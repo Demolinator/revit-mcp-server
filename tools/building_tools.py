@@ -18,13 +18,17 @@ def register_building_tools(mcp, revit_get, revit_post, revit_image=None):
 
         Each element needs start and end points (in millimeters), element type
         (wall/beam), and optionally a level name, height, and family type name.
-        Supports batch creation — pass multiple elements in one call.
+        Add a mid_point to make a curved (circular arc) wall or beam through
+        that point; a round tower is two half-circle arcs. Supports batch
+        creation — pass multiple elements in one call.
 
         Args:
             elements: List of element definitions, each with:
                 - element_type (str): "wall" or "beam" (required)
                 - start_point (dict): {"x": float, "y": float, "z": float} in mm (required)
                 - end_point (dict): {"x": float, "y": float, "z": float} in mm (required)
+                - mid_point (dict): a point on the arc between start and end, in mm;
+                  makes the element curved (optional)
                 - type_name (str): Family type name, e.g. "Generic - 200mm" (optional)
                 - level_name (str): Target level name (optional, defaults to first level)
                 - height (float): Element height in mm (optional, defaults to 3000)
@@ -44,15 +48,18 @@ def register_building_tools(mcp, revit_get, revit_post, revit_image=None):
     ) -> str:
         """Create floors, roofs, ceilings, and other surface-based building elements.
 
-        Each element needs a closed boundary polygon (list of line segments) where
-        the last point connects back to the first. All dimensions in millimeters.
-        Supports batch creation.
+        Each element needs a closed boundary (list of segments) where the last
+        point connects back to the first. A segment with a "mid" point is a
+        circular arc through it, so curved edges, apses and round floors are
+        possible (a circle is two half-circle segments). All dimensions in
+        millimeters. Supports batch creation.
 
         Args:
             elements: List of element definitions, each with:
                 - element_type (str): "floor", "roof", or "ceiling" (required)
-                - boundary (list[dict]): Array of {"p0": Point, "p1": Point} segments
-                  forming a closed polygon (required, minimum 3 segments)
+                - boundary (list[dict]): Array of {"p0": Point, "p1": Point} segments,
+                  each optionally with "mid": Point for an arc, forming a closed
+                  loop (required, minimum 3 segments; 2 arcs make a circle)
                 - type_name (str): Family type name (optional)
                 - level_name (str): Target level name (optional)
                 - offset (float): Offset from level in mm (optional, defaults to 0)

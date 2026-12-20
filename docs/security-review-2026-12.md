@@ -199,12 +199,73 @@ Revit.** The fix notes list what most needs a live check: ceiling creation,
 dimension references, room tags, link moves, 3DM import, and image/PDF export
 paths.
 
-### Not done yet
+### Not done yet (see round 3 for what has since been done)
 - Upgrade the MCP SDK past 1.10 (issue #13) for structured output and the SDK's
   own transport security.
-- Resources (`revit://levels`, `revit://families`, …) and prompts.
-- Typed schemas for the remaining dict-based tools (MEP, detail lines,
-  transforms, view section box).
 - Merge overlapping tools (`modify_element`/`set_parameter`,
   `tag_walls`/`tag_elements`, beam via `create_line_based_element` vs
   `create_structural_framing`).
+
+
+## Round 3: building real architecture through the MCP
+
+To test the server the way a user would, I asked it, through the simulator,
+for three demanding buildings: an English Gothic cathedral after Salisbury, the
+Royal Crescent in Bath, and Topkapi Palace. Proportions came from published
+figures (Salisbury: 135 m long, 71 m nave, 123 m spire; Royal Crescent: 30
+houses, about 150 m across, 114 Ionic columns; Topkapi: Gate of Salutation's
+octagonal towers, colonnaded courts, domed kitchens and Council Hall). I
+looked at every render and fixed what the attempt exposed.
+
+### What building them exposed
+- **No curves at all.** Walls, floors and roofs only took straight segments,
+  so no apse, round tower or crescent was possible, although Revit's API has
+  `Arc.Create`. Walls and beams now take `mid_point`, and boundary segments
+  take `mid`. A circle is two arcs, and a semicircle is an arc plus a line.
+- **Roofs were always flat and ignored `offset`.** Roofs now take a `slope` in
+  degrees (hip roof), with gable ends marked `defines_slope: false`. Steep
+  slopes on small footprints make spires and cones, and `offset` is applied.
+- **One family per call.** 114 columns meant 114 round trips. The new
+  `place_families` tool places up to 500 instances, reports progress and
+  partial failures, and stops early if Revit becomes unreachable. The whole
+  site went from 596 tool calls to 78.
+- **Open boundaries reached Revit**, which fails on them with a geometry error
+  that says nothing useful. Boundaries are now checked to be closed before
+  sending, and the error names the segment that doesn't join up.
+- **The rest of the dict arguments are now typed:** points, vectors, mirror
+  plane, section box, framing, separation lines, tag offset and parameter
+  values.
+- **Clients got no orientation.** The server now sends instructions on
+  connect: units, build order, curves and roofs, exact names, retry safety and
+  destructive tools. It also has four resources (`revit://model/info`,
+  `revit://levels`, `revit://families`, `revit://views`) and two prompts
+  (`design-building`, `audit-model`).
+- **Progress reporting** crashed when a tool ran outside a request. It is now
+  best-effort (found by the new tests).
+
+**Simulator and viewer:**
+- Arcs are drawn as true curved walls, sloped roofs as hips, gables, spires and
+  cones, and columns and domes as real shapes.
+- Labels keep their size at any scale, and plan annotation scales with the
+  site.
+- The camera follows the model while it is built.
+
+Tests: 96 -> 110. Simulator: the security demo is still 20/20, and the
+showcase completes all 78 calls with no errors.
+
+**Needs a live Revit check:**
+- `Arc.Create` walls and arc footprints.
+- `FootPrintRoof.set_SlopeAngle`: the code passes rise/run, assumed from the
+  API docs.
+- `ROOF_LEVEL_OFFSET_PARAM`.
+
+### Grade after round 3
+The MCP server side goes from 5.5 to about 8/10:
+- typed and validated inputs, with errors flagged as errors;
+- annotations, instructions, resources and prompts;
+- batching, curves, and long timeouts.
+
+What would take it further:
+- the SDK upgrade, for structured output and the SDK's own transport security;
+- merging overlapping tools;
+- and a live-Revit test pass, to confirm the Revit-side code.

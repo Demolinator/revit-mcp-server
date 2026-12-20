@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """View management tools — create views and set active view"""
 
+from .schemas import SectionBox, dump_one
 from .utils import ADDITIVE, Context, MODIFYING, format_response
 
 
@@ -13,7 +14,7 @@ def register_view_management_tools(mcp, revit_get, revit_post, revit_image=None)
         view_type: str,
         name: str,
         level_name: str | None = None,
-        section_box: dict | None = None,
+        section_box: SectionBox | None = None,
         ctx: Context = None,
     ) -> str:
         """Create a new view in the Revit model.
@@ -40,7 +41,7 @@ def register_view_management_tools(mcp, revit_get, revit_post, revit_image=None)
         if level_name is not None:
             data["level_name"] = level_name
         if section_box is not None:
-            data["section_box"] = section_box
+            data["section_box"] = dump_one(section_box)
         response = await revit_post("/create_view/", data, ctx)
         return format_response(response)
 

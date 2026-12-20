@@ -376,6 +376,11 @@ retry.
 - **Type structured arguments** with the pydantic models in `tools/schemas.py`
   (points in mm, `Literal[...]` for allowed values) instead of `dict` /
   `list[dict]`.
+- **Batch, don't loop in the AI.** If a tool is naturally called many times in
+  a row (placing families), accept a list and report partial failures, as
+  `place_families` does. Every round trip costs the AI client time and tokens.
+- Keep `tools/context_tools.py::INSTRUCTIONS` in step when you add a
+  capability the AI should know about up front (units, order, geometry).
 - Use `revit_post` for anything that changes the model; `revit_get` for reads.
 - Match the existing `register_<x>_tools(mcp, revit_get, revit_post, revit_image=None)` signature.
 - Write optional arguments as `T | None = None`, not `T = None`. The second form

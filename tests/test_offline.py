@@ -220,7 +220,7 @@ def test_get_revit_view_encodes_hash_in_view_name():
     mcp = FastMCP("test")
     register_view_tools(mcp, lambda p, c=None: None, lambda p, d, c=None: None, fake_image)
 
-    result = run(mcp.call_tool("get_revit_view", {"view_name": "Plan #2"}))
+    run(mcp.call_tool("get_revit_view", {"view_name": "Plan #2"}))
     assert captured["path"] == "/get_view/Plan%20%232"
     # Also confirm normal names still work
     run(mcp.call_tool("get_revit_view", {"view_name": "Level 1"}))

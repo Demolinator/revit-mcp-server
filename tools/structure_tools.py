@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Structure tools — grids and structural framing"""
 
-from .schemas import GridSpec, dump
+from .schemas import FramingElement, GridSpec, dump
 from .utils import ADDITIVE, Context, format_response
 
 
@@ -33,7 +33,7 @@ def register_structure_tools(mcp, revit_get, revit_post, revit_image=None):
 
     @mcp.tool(annotations=ADDITIVE)
     async def create_structural_framing(
-        elements: list[dict],
+        elements: list[FramingElement],
         ctx: Context = None,
     ) -> str:
         """Create structural beams and framing elements in Revit.
@@ -53,6 +53,6 @@ def register_structure_tools(mcp, revit_get, revit_post, revit_image=None):
                 - name (str): Description for reference (optional)
             ctx: MCP context for logging
         """
-        data = {"elements": elements}
+        data = {"elements": dump(elements)}
         response = await revit_post("/create_framing/", data, ctx)
         return format_response(response)

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Transform tools — move, copy, rotate, and mirror elements"""
 
+from .schemas import MirrorPlane, Point, Vector, dump_one
 from .utils import Context, MODIFYING, format_response
 
 
@@ -12,10 +13,10 @@ def register_transform_tools(mcp, revit_get, revit_post, revit_image=None):
     async def transform_elements(
         element_ids: list[int],
         operation: str,
-        vector: dict | None = None,
-        axis_point: dict | None = None,
+        vector: Vector | None = None,
+        axis_point: Point | None = None,
         angle: float | None = None,
-        mirror_plane: dict | None = None,
+        mirror_plane: MirrorPlane | None = None,
         ctx: Context = None,
     ) -> str:
         """Move, copy, rotate, or mirror elements in the Revit model.
@@ -39,12 +40,12 @@ def register_transform_tools(mcp, revit_get, revit_post, revit_image=None):
             "operation": operation,
         }
         if vector is not None:
-            data["vector"] = vector
+            data["vector"] = dump_one(vector)
         if axis_point is not None:
-            data["axis_point"] = axis_point
+            data["axis_point"] = dump_one(axis_point)
         if angle is not None:
             data["angle"] = angle
         if mirror_plane is not None:
-            data["mirror_plane"] = mirror_plane
+            data["mirror_plane"] = dump_one(mirror_plane)
         response = await revit_post("/transform_elements/", data, ctx)
         return format_response(response)

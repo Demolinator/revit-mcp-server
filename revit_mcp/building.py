@@ -9,32 +9,71 @@ from utils import get_element_name, get_element_id_value, suppress_warnings, com
 from pyrevit import routes, DB
 from System.Collections.Generic import List
 import json
+import math
 import traceback
 import logging
 
 logger = logging.getLogger(__name__)
 
 
+def _xyz(point):
+    """{"x", "y", "z"} in mm -> DB.XYZ in feet (z defaults to 0)."""
+    return DB.XYZ(
+        float(point.get("x", 0)) / 304.8,
+        float(point.get("y", 0)) / 304.8,
+        float(point.get("z", 0)) / 304.8,
+    )
+
+
+def _curve(start, end, mid=None):
+    """A straight line, or an arc through `mid` when one is given.
+
+    Points are DB.XYZ; `mid` is a {"x", "y", "z"} dict in mm or None. Arc.Create
+    raises for collinear points, which the caller reports per element.
+    """
+    if mid:
+        return DB.Arc.Create(start, end, _xyz(mid))
+    return DB.Line.CreateBound(start, end)
+
+
+def _segment_curves(boundary):
+    """Segment-format boundary (mm) -> list of Line/Arc curves in feet."""
+    return [_curve(_xyz(seg.get("p0", {})), _xyz(seg.get("p1", {})), seg.get("mid"))
+            for seg in boundary]
+
+
 def _boundary_curve_loops(boundary):
     """Segment-format boundary (mm) -> List[CurveLoop] in feet."""
     curve_loop = DB.CurveLoop()
-    for seg in boundary:
-        p0 = seg.get("p0", {})
-        p1 = seg.get("p1", {})
-        s = DB.XYZ(
-            float(p0.get("x", 0)) / 304.8,
-            float(p0.get("y", 0)) / 304.8,
-            float(p0.get("z", 0)) / 304.8,
-        )
-        e = DB.XYZ(
-            float(p1.get("x", 0)) / 304.8,
-            float(p1.get("y", 0)) / 304.8,
-            float(p1.get("z", 0)) / 304.8,
-        )
-        curve_loop.Append(DB.Line.CreateBound(s, e))
+    for curve in _segment_curves(boundary):
+        curve_loop.Append(curve)
     curve_loops = List[DB.CurveLoop]()
     curve_loops.Add(curve_loop)
     return curve_loops
+
+
+def _apply_roof_slope(roof, model_curves, boundary, slope):
+    """Pitch a footprint roof: every edge slopes at `slope` degrees unless its
+    segment says "defines_slope": false (a gable end). Returns an error or None.
+
+    FootPrintRoof.SlopeAngle takes the slope as rise/run (tangent), not degrees.
+    """
+    if slope is None:
+        return None
+    try:
+        slope = float(slope)
+    except (TypeError, ValueError):
+        return "slope must be a number of degrees"
+    if not 0 < slope < 89:
+        return "slope must be between 0 and 89 degrees"
+    rise_over_run = math.tan(math.radians(slope))
+    flags = [seg.get("defines_slope", True) is not False for seg in boundary]
+    for index, model_curve in enumerate(model_curves):
+        defines = flags[index] if index < len(flags) else True
+        roof.set_DefinesSlope(model_curve, defines)
+        if defines:
+            roof.set_SlopeAngle(model_curve, rise_over_run)
+    return None
 
 
 def register_building_routes(api):
@@ -147,7 +186,12 @@ def register_building_routes(api):
                             )
                             continue
 
-                        line = DB.Line.CreateBound(sp, ep)
+                        try:
+                            line = _curve(sp, ep, elem.get("mid_point"))
+                        except Exception as curve_err:
+                            errors.append("Element {}: invalid arc ({}); mid_point must not lie on "
+                                          "the line from start to end".format(idx, curve_err))
+                            continue
 
                         # Find level
                         level_name = elem.get("level_name")
@@ -579,26 +623,24 @@ def register_building_routes(api):
 
                             # Build CurveArray for legacy NewFootPrintRoof API
                             curve_array = DB.CurveArray()
-                            for seg in boundary:
-                                p0 = seg.get("p0", {})
-                                p1 = seg.get("p1", {})
-                                s = DB.XYZ(
-                                    float(p0.get("x", 0)) / 304.8,
-                                    float(p0.get("y", 0)) / 304.8,
-                                    float(p0.get("z", 0)) / 304.8,
-                                )
-                                e = DB.XYZ(
-                                    float(p1.get("x", 0)) / 304.8,
-                                    float(p1.get("y", 0)) / 304.8,
-                                    float(p1.get("z", 0)) / 304.8,
-                                )
-                                curve_array.Append(DB.Line.CreateBound(s, e))
+                            for curve in _segment_curves(boundary):
+                                curve_array.Append(curve)
 
                             import clr
                             model_curves = clr.Reference[DB.ModelCurveArray]()
                             roof = doc.Create.NewFootPrintRoof(
                                 curve_array, level, roof_type, model_curves
                             )
+                            slope_error = _apply_roof_slope(roof, model_curves.Value, boundary,
+                                                            elem.get("slope"))
+                            if slope_error:
+                                errors.append("Element {}: {}".format(idx, slope_error))
+                            roof_offset = float(elem.get("offset", 0))
+                            if roof_offset:
+                                offset_param = roof.get_Parameter(
+                                    DB.BuiltInParameter.ROOF_LEVEL_OFFSET_PARAM)
+                                if offset_param and not offset_param.IsReadOnly:
+                                    offset_param.Set(roof_offset / 304.8)
 
                             created.append({
                                 "id": get_element_id_value(roof),
