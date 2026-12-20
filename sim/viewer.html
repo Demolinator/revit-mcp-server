@@ -406,7 +406,22 @@ const levelsSorted = () => list.filter(e => e.kind === "level").sort((a, b) => a
 const levelElev = name => (levelsSorted().find(l => l.name === name) || { elevation: 0 }).elevation;
 const elevOf = e => e.kind === "wall" || e.kind === "beam" ? e.base : (e.elevation ?? 0);
 
+// Free the GPU buffers, materials and label textures of the previous build;
+// without this every model change leaks the whole scene.
+function disposeTree(root) {
+  root.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) {
+      if (m === EDGE_MAT) continue;
+      if (m.map) m.map.dispose();
+      m.dispose();
+    }
+  });
+}
+
 function rebuild() {
+  disposeTree(model);
   model.clear(); fresh = [];
   elements = new Map(list.map(e => [e.id, e]));
   const box3 = new THREE.Box3();
