@@ -37,7 +37,7 @@ uv run python sim/demo.py --delay 1.5   # builds a 2-storey office, then 20 secu
 checks. `--insecure` fails the four token checks, which is the vulnerability on
 master.
 
-## Landmark showcase: curves, roofs, domes
+## Landmark showcase: curves, roofs, domes, furnished interiors
 
 ```bash
 uv run python sim/showcase.py            # all three, pausing so you can watch
@@ -49,14 +49,20 @@ walls, arc boundaries, pitched roofs and batch placement:
 
 | Building | After | Shows |
 |---|---|---|
-| English Gothic cathedral | Salisbury: 135 m long, ten-bay nave, 123 m spire | Latin cross, round apse, ambulatory, radiating chapels, gabled roofs, spire |
-| Georgian crescent | Royal Crescent, Bath: 30 houses, 114 Ionic columns | One continuous curved facade, 29 party walls, three curved floors |
-| Ottoman palace | Topkapi: Gate of Salutation, Divan court, kitchens, Baghdad Kiosk | Octagonal towers, colonnades, domes, broad eaves |
+| Building | After | Shell | Interior |
+|---|---|---|---|
+| English Gothic cathedral | Salisbury: 135 m long, ten-bay nave, 123 m spire | Latin cross, round apse, ambulatory, radiating chapels, gabled roofs, spire | Rib vaults, marble chequer floor, 88 pews, choir stalls, high altar, pulpit, font, coronas, frescoes, two rose windows, underfloor warm-air heating (AHU, trench ducts, bronze grilles) |
+| Georgian crescent | Royal Crescent, Bath: 30 houses, 114 Ionic columns | One continuous curved facade, 29 party walls, three curved floors, the lawn | Per house and floor: dining and morning rooms, drawing room and library, two bedrooms (180 rooms), plaster ceilings, furniture, paintings, a wall-split AC and a diffuser per room, rooftop condensers and AHUs, a riser and supply ducts |
+| Ottoman palace | Topkapi: Gate of Salutation, Divan court, kitchens, Baghdad Kiosk | Octagonal towers, colonnades, domes, broad eaves | Divans, Hereke carpets, Iznik tile panels, calligraphy, lanterns, the throne at the Gate of Felicity, cypress walks and fountains, ten kitchens with ranges and an extract duct |
 
-They follow the real plans' proportions; they are not surveyed copies. The
-whole site is about 600 model elements from 78 tool calls. Columns and domes
-are family placements; in Revit they need loaded `.rfa` families of those
-names.
+They follow the real plans' proportions; they are not surveyed copies, and
+the wall art is original patterns in those styles. The whole site is about
+2,800 model elements from 148 tool calls (about 20 seconds). Walk inside to
+see the ceilings: walk mode keeps roofs, ceilings and dome linings.
+
+Columns, domes, furniture, lights, AC units and wall art are family
+placements; in Revit they need loaded `.rfa` families of those names. Ducts
+need a project with mechanical families (an MEP template).
 
 ## Try the browser attack yourself
 
