@@ -85,8 +85,23 @@ def register_interop_routes(api):
                     if get_element_name(v) == view_name and not v.IsTemplate:
                         target_view = v
                         break
-                if target_view:
-                    ifc_options.FilterViewId = target_view.Id
+                if target_view is None:
+                    # Leave out templates and system views, which cannot be exported
+                    available_views = [
+                        get_element_name(v)
+                        for v in views
+                        if not v.IsTemplate
+                        and v.ViewType != DB.ViewType.Internal
+                        and v.ViewType != DB.ViewType.ProjectBrowser
+                    ]
+                    return routes.make_response(
+                        data={
+                            "error": "View '{}' not found".format(view_name),
+                            "available_views": available_views[:20],
+                        },
+                        status=404,
+                    )
+                ifc_options.FilterViewId = target_view.Id
 
             t = DB.Transaction(doc, "Export IFC via MCP")
             t.Start()
